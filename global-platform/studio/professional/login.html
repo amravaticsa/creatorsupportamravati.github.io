@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>CSA Studio · Secure Editor Login</title>
+<link rel="stylesheet" href="../../assets/global.css">
+<style>
+.studio-login{max-width:560px;margin:48px auto;padding:0 20px}
+.studio-brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;text-decoration:none;color:inherit}
+.studio-brand img{width:48px;height:48px;object-fit:contain}
+.studio-card{padding:28px;border:1px solid #e5e7eb;border-radius:18px;background:#fff;box-shadow:0 14px 44px rgba(15,23,42,.07)}
+.studio-card h1{margin:8px 0 10px}
+.studio-card label{display:block;margin:16px 0 7px;font-weight:600}
+.studio-card input{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+.studio-card button{width:100%;margin-top:20px}
+.studio-note{font-size:.92rem;line-height:1.6;color:#64748b}
+#status{min-height:24px}
+</style>
+</head>
+<body>
+<main class="studio-login">
+<a class="studio-brand" href="/"><img src="../../assets/images/logo.png" alt="Creator Support Amravati logo"><span><strong>CSA GLOBAL</strong><br><small>Studio Professional</small></span></a>
+<section class="studio-card">
+<span class="eyebrow">Secure workspace access</span>
+<h1>Sign in to CSA Studio</h1>
+<p class="muted">Use the CSA Editor User ID and password issued after your CSA account verification. Your existing CSA Global session will be used to open the editor.</p>
+<form id="editor-login-form">
+<label for="editor-user-id">CSA Editor User ID</label>
+<input id="editor-user-id" name="username" autocomplete="username" required placeholder="Enter your CSA Editor ID">
+<label for="editor-password">Password</label>
+<input id="editor-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password">
+<button class="btn dark" type="submit">Continue to Video Editor</button>
+</form>
+<p id="status" class="muted" role="status" aria-live="polite">Your sign-in will be verified securely by CSA Global.</p>
+<p class="studio-note">Editor access is enabled only for CSA-approved accounts. If you do not have Editor credentials, contact CSA Global. Client accounts use the <a href="/login.html">Client Portal</a>.</p>
+</section>
+<p class="studio-note" style="text-align:center"><a href="/portal.html">Back to CSA Global</a></p>
+</main>
+<select id="role" hidden><option value="editor" selected>Editor</option></select>
+<div id="client-fields" hidden></div>
+<div id="editor-fields" hidden></div>
+<div id="google-button" hidden></div>
+<script>
+try { if (!sessionStorage.getItem("csa_global_return_to")) sessionStorage.setItem("csa_global_return_to", "/studio/professional/"); } catch {}
+</script>
+<script src="../../assets/auth.js?v=20261129-studio-login"></script>
+</body>
+</html>
