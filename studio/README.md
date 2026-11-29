@@ -12,7 +12,7 @@
 - Professional dark editor UI with local media import, clip placement, drag move, edge trim, timeline zoom, playhead, source clip preview, inspector, track creation, keyboard shortcuts, local draft and project JSON download.
 - Cloud project list/create/open/save via authenticated Studio API.
 - Explicit multipart media upload to private staging R2 with per-part integrity checks.
-- Local browser compositor/export pipeline: combines local video and image clips across visible timeline layers and records MP4 when the browser supports it, otherwise WebM; 4K UHD canvas target is available subject to device memory/GPU limits.
+- Local browser compositor/export pipeline: combines video, image and text/title clips across timeline layers, basic audio mixing from embedded video audio and separate audio tracks, simple filters, transform/opacity keyframes, and records MP4 when browser support exists or WebM otherwise; 4K UHD canvas target is hardware-dependent.
 - Export currently has no audio mixdown, titles, transition engine, full effect parity, or deterministic frame-accurate render; cloud FFmpeg render remains pending.
 - Existing CSA Global sessionStorage contract: `csa_global_token` and `csa_global_user`; roles client/editor/admin/staff.
 
