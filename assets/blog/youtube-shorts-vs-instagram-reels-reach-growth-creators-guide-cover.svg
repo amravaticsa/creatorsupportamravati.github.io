@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="t d">
+<title id="t">YouTube Shorts vs Instagram Reels</title><desc id="d">A visual comparison of short video discovery and creator growth across YouTube Shorts and Instagram Reels.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08172c"/><stop offset="1" stop-color="#16485a"/></linearGradient><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff4b65"/><stop offset="1" stop-color="#d62976"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff2d55"/><stop offset="1" stop-color="#ff8a35"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#bg)"/><circle cx="1020" cy="110" r="250" fill="#fff" opacity=".035"/><circle cx="140" cy="620" r="240" fill="#20c7a8" opacity=".08"/>
+<text x="76" y="92" fill="#8fe7d7" font-family="Arial,sans-serif" font-size="23" font-weight="700" letter-spacing="5">CREATOR GROWTH GUIDE</text>
+<text x="76" y="178" fill="#fff" font-family="Arial,sans-serif" font-size="57" font-weight="800">SHORTS <tspan fill="#62d8c3">VS</tspan> REELS</text>
+<text x="78" y="229" fill="#d9e6ee" font-family="Arial,sans-serif" font-size="27">Reach · Discovery · Retention · Growth</text>
+<rect x="78" y="294" width="480" height="230" rx="26" fill="#ffffff" opacity=".09" stroke="#ffffff" stroke-opacity=".3"/>
+<rect x="642" y="294" width="480" height="230" rx="26" fill="#ffffff" opacity=".09" stroke="#ffffff" stroke-opacity=".3"/>
+<rect x="115" y="331" width="86" height="86" rx="22" fill="#ff263d"/><path d="M151 350v48l39-24z" fill="#fff"/>
+<text x="228" y="366" fill="#fff" font-family="Arial,sans-serif" font-size="34" font-weight="800">YouTube</text><text x="228" y="408" fill="#8fe7d7" font-family="Arial,sans-serif" font-size="27" font-weight="700">SHORTS</text>
+<text x="115" y="470" fill="#dce8ef" font-family="Arial,sans-serif" font-size="22">Channel · Search · Tutorials</text>
+<rect x="680" y="331" width="86" height="86" rx="22" fill="url(#b)"/><rect x="701" y="348" width="44" height="52" rx="13" fill="none" stroke="#fff" stroke-width="6"/><circle cx="723" cy="374" r="10" fill="#fff"/>
+<text x="793" y="366" fill="#fff" font-family="Arial,sans-serif" font-size="34" font-weight="800">Instagram</text><text x="793" y="408" fill="#8fe7d7" font-family="Arial,sans-serif" font-size="27" font-weight="700">REELS</text>
+<text x="680" y="470" fill="#dce8ef" font-family="Arial,sans-serif" font-size="22">Profile · Shares · Community</text>
+<text x="78" y="600" fill="#fff" font-family="Arial,sans-serif" font-size="25" font-weight="700">Which platform fits your content goal?</text><text x="78" y="638" fill="#b7cbd5" font-family="Arial,sans-serif" font-size="17">Creator Support Amravati · Practical Hindi Guide</text></svg>
