@@ -9,3 +9,5 @@
 #properties #fade-in,#properties #fade-out{width:100%;}
 
 .ai-studio{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px}.ai-studio h2{margin:0;font-size:12px}.ai-studio p,.ai-studio small{font-size:9px;color:var(--muted);margin:0}.ai-studio label{display:grid;gap:4px;font-size:9px;color:#a6b6ca}.ai-studio input,.ai-studio select,.ai-studio textarea{width:100%;background:#101a2b;border:1px solid #364760;border-radius:4px;color:#e4edf8;padding:6px;font:inherit;font-size:10px}.ai-studio textarea{resize:vertical;min-height:90px}.ai-studio button{width:100%}.ai-studio button:disabled{opacity:.45;cursor:not-allowed}
+
+.ai-studio hr{border:0;border-top:1px solid var(--line);width:100%;margin:5px 0}.ai-studio h3{font-size:10px;margin:0}.ai-studio pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101a2b;border:1px solid #364760;border-radius:4px;color:#d8e5f7;padding:8px;font:10px/1.5 ui-monospace,monospace;min-height:70px}.ai-studio button:disabled{opacity:.45;cursor:not-allowed}
