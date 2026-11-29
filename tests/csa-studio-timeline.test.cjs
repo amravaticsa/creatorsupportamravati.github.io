@@ -30,9 +30,10 @@ test("left trim cannot move before timeline zero or source zero", () => {
   const store = new Core.TimelineStore(Core.createProject());
   const media = store.addMedia({ name: "sample.mp4", type: "video/mp4", duration: 8 });
   const clip = store.addClip(media.id, "v1", 0.5);
+  store.setClip(clip.id, { sourceIn: 1 });
   store.trimClip(clip.id, "left", -10);
-  assert.equal(clip.sourceIn, 0);
-  assert.equal(clip.timelineStart, 0);
+  assert.equal(Core.findClip(store.project, clip.id).sourceIn, 0.5);
+  assert.equal(Core.findClip(store.project, clip.id).timelineStart, 0);
 });
 
 test("undo and redo restore trim edits", () => {
