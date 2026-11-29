@@ -12,7 +12,8 @@
 - Professional dark editor UI with local media import, clip placement, drag move, edge trim, timeline zoom, playhead, source clip preview, inspector, track creation, keyboard shortcuts, local draft and project JSON download.
 - Cloud project list/create/open/save via authenticated Studio API.
 - Explicit multipart media upload to private staging R2 with per-part integrity checks.
-- Project aspect ratio choices and 4K UHD export target preset.
+- Local browser compositor/export pipeline: combines local video and image clips across visible timeline layers and records MP4 when the browser supports it, otherwise WebM; 4K UHD canvas target is available subject to device memory/GPU limits.
+- Export currently has no audio mixdown, titles, transition engine, full effect parity, or deterministic frame-accurate render; cloud FFmpeg render remains pending.
 - Existing CSA Global sessionStorage contract: `csa_global_token` and `csa_global_user`; roles client/editor/admin/staff.
 
 ## Isolated staging resources provisioned
@@ -26,11 +27,11 @@
 - Cloud API routes: `GET /v1/studio/me`, `GET/POST /v1/studio/projects`, `GET/PATCH/DELETE /v1/studio/projects/:id`, multipart upload initiate/part/complete/abort and private media retrieval.
 - Render-job creation intentionally returns 503 until a real render worker/queue is deployed.
 
-## Not yet production-ready
-This is an interactive professional timeline foundation, not a completed Premiere/DaVinci replacement. Multi-layer compositing, GPU effect rendering, animated keyframe playback, audio mixing, transitions, proxy generation, final MP4 encoding, AI processing, cloud proxy playback and desktop OAuth/packaging remain to be implemented. The 4K option is a target preset, not an active encoder. Browser-side session checks are only UI gating; API authorization is server-side.
+## Current release boundary
+This is a functional development editor, not a completed Premiere/DaVinci replacement. The browser exporter composites local video/image layers and records a real-time canvas stream using the browser's available MediaRecorder codec. MP4 is only produced when the browser reports MP4 support; otherwise the export is WebM. The 4K canvas target is hardware-dependent and may fail on low-memory devices. Audio mixdown, titles, transitions, animated keyframe evaluation in the renderer, advanced effect controls, cloud proxy playback, queued FFmpeg MP4 rendering, AI processing, and desktop OAuth/packaging are still pending. Cloud-only assets cannot yet be rendered locally because signed media playback URLs are not wired into the editor. Browser session checks are only UI gating; API authorization is server-side.
 
 ## Architecture
-- Browser editor: timeline decision model + WebCodecs/WebGL/WebGPU preview with feature detection and CPU fallback.
+- Browser editor: shared timeline model, local canvas compositor, browser MediaRecorder export, with local file playback; GPU-accelerated preview/render path can be added behind the same renderer interface.
 - Desktop: Tauri 2 shell sharing the same web editor; native file access, local FFmpeg and desktop OAuth still pending.
 - Control plane: isolated CSA Global API-compatible authentication using the existing staging D1 users table.
 - Storage: private R2 multipart uploads.
