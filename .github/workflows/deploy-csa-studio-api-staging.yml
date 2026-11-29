@@ -1,4 +1,4 @@
-name: Deploy CSA Studio API (isolated staging)
+name: Validate CSA Studio API (isolated staging)
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +23,7 @@ jobs:
           node-version: 22
       - name: Validate Worker JavaScript
         run: node --check studio/api/worker.js
-      # D1 render columns are applied to the isolated staging database separately.
-      - name: Deploy isolated staging API
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: 9a6f6dbd52dcdcf349fb011ad8783773
-          workingDirectory: studio/api
-          command: deploy
+      - name: Confirm render migration files exist
+        run: |
+          test -s studio/migrations/0002_render_orchestration.sql
+          test -s studio/api/migrations/0001_render_orchestration.sql
