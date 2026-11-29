@@ -84,5 +84,30 @@ aiRun.onclick=async()=>{
  }catch(error){aiOutput.value="AI processing failed: "+error.message;msg("CSA AI: "+error.message);}
  finally{aiRun.disabled=false;aiRun.textContent=label;}
 };
+
+const aiPrompt=$("ai-prompt"),aiAssistantRun=$("ai-assistant-run"),aiAssistantResult=$("ai-assistant-result"),aiApply=$("ai-apply");let aiPlan=null;
+if(guestMode){aiAssistantRun.disabled=true;aiPrompt.disabled=true;aiPrompt.placeholder="Sign in to use CSA AI Editing Assistant.";aiAssistantResult.textContent="Cloud AI tools require a signed-in CSA account.";}
+aiAssistantRun.onclick=async()=>{
+ const prompt=aiPrompt.value.trim();if(!prompt){msg("Describe the edit you want the AI to make.");return;}
+ if(guestMode){msg("Sign in to use CSA AI. Public guest editing remains available.");return;}
+ aiAssistantRun.disabled=true;const label=aiAssistantRun.textContent;aiAssistantRun.textContent="AI is planning edits…";aiAssistantResult.textContent="Analyzing your current timeline…";aiApply.disabled=true;aiPlan=null;
+ try{
+  const project={aspectRatio:S.project.aspectRatio,frameRate:S.project.frameRate,tracks:S.project.tracks,clips:S.project.clips.map(c=>({id:c.id,name:media(c)?.name||"Clip",timelineStart:c.timelineStart,duration:(c.sourceOut-c.sourceIn)/Math.max(.01,c.speed||1),speed:c.speed,effects:c.effects||[]}))};
+  const data=await api("/v1/studio/ai/assistant",{method:"POST",body:{prompt,project}});
+  aiPlan=data.plan;const lines=[aiPlan.summary||"AI edit plan ready.",...(aiPlan.edits||[]).map(e=>"• "+(media(S.project.clips.find(c=>c.id===e.clipId))?.name||"Clip")+": "+[e.effect,e.speed?"speed "+e.speed+"×":null,e.scale?"scale "+Math.round(e.scale*100)+"%":null,e.opacity!==undefined?"opacity "+Math.round(e.opacity*100)+"%":null].filter(Boolean).join(", ")),...(aiPlan.notes||[]).map(n=>"Note: "+n)];
+  aiAssistantResult.textContent=lines.join("\n");aiApply.disabled=!(aiPlan.edits||[]).length;msg("CSA AI edit plan generated. Review it, then apply.");
+ }catch(e){aiAssistantResult.textContent="AI assistant error: "+e.message;msg("CSA AI: "+e.message);}
+ finally{aiAssistantRun.disabled=false;aiAssistantRun.textContent=label;}
+};
+aiApply.onclick=()=>{
+ if(!aiPlan?.edits?.length)return;let applied=0;
+ for(const edit of aiPlan.edits){const c=C.findClip(S.project,edit.clipId);if(!c)continue;const patch={};
+  for(const key of ["scale","opacity","speed","transitionIn","transitionOut"]){if(Number.isFinite(Number(edit[key]))){let n=Number(edit[key]);if(key==="scale")patch.scale=Math.max(.25,Math.min(3,n));if(key==="opacity")patch.opacity=Math.max(0,Math.min(1,n));if(key==="speed")patch.speed=Math.max(.25,Math.min(4,n));if(key==="transitionIn"||key==="transitionOut")patch[key]=Math.max(0,Math.min(5,n));}}
+  if(Object.keys(patch).length)S.setClip(c.id,patch);
+  if(["brightness","contrast","saturation","blur","grayscale"].includes(edit.effect)&&!(c.effects||[]).some(f=>f.type===edit.effect&&f.enabled!==false))S.addEffect(c.id,edit.effect);
+  applied++;
+ }
+ aiApply.disabled=true;msg("Applied "+applied+" AI edit adjustments. Review the timeline and save your project.");
+};
 bindStore();render();initCloud();
 })();
