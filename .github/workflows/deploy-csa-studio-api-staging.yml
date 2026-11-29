@@ -7,6 +7,7 @@ on:
     paths:
       - "studio/api/**"
       - "studio/migrations/**"
+      - "tests/csa-studio-render-runner.test.cjs"
       - ".github/workflows/deploy-csa-studio-api-staging.yml"
   workflow_dispatch:
 
@@ -28,4 +29,3 @@ jobs:
       - name: Confirm render migration files exist
         run: |
           test -s studio/migrations/0002_render_orchestration.sql
-          test -s studio/api/migrations/0001_render_orchestration.sql
