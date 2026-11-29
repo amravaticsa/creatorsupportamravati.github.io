@@ -21,6 +21,13 @@ jobs:
       - name: Checkout staging source
         uses: actions/checkout@v4
 
+      - name: Validate CSA Studio JavaScript syntax
+        run: |
+          node --check studio/engine/timeline-core.js
+          node --check global-platform/studio/professional/app.js
+          node --check global-platform/studio/professional/browser-renderer.js
+          node --check studio/api/worker.js
+
       - name: Run CSA Studio timeline regression tests
         run: node --test tests/csa-studio-timeline.test.cjs
 
