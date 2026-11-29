@@ -1,0 +1,20 @@
+name = "csa-studio-api-isolated-staging"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+workers_dev = true
+
+[vars]
+AUTH_AUDIENCE = "1067509901113-ham5pq96vv7jr6ilekjah7rshs7s4m47.apps.googleusercontent.com"
+AUTH_ISSUER = "https://accounts.google.com"
+AUTH_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
+ALLOWED_ORIGINS = "https://csa-global-staging.pages.dev,https://fd4c1b24.csa-global-staging.pages.dev,tauri://localhost,http://tauri.localhost,https://tauri.localhost"
+ENVIRONMENT = "staging"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "csa-global-platform-isolated-staging"
+database_id = "6a32dda3-b8c5-413c-9f51-58f0a9fa0712"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "csa-video-editing-isolated-staging"
