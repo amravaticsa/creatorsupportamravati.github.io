@@ -7,6 +7,8 @@ on:
       - feature/csa-studio-professional-core
     paths:
       - "global-platform/**"
+      - "studio/engine/**"
+      - "tests/**"
       - ".github/workflows/deploy-csa-studio-staging.yml"
 
 permissions:
@@ -18,6 +20,9 @@ jobs:
     steps:
       - name: Checkout staging source
         uses: actions/checkout@v4
+
+      - name: Run CSA Studio timeline regression tests
+        run: node --test tests/csa-studio-timeline.test.cjs
 
       - name: Deploy complete Pages snapshot to preview
         uses: cloudflare/wrangler-action@v3
