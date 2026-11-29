@@ -24,14 +24,14 @@ async function route(req,env){const u=new URL(req.url),p=u.pathname.replace(/\/$
   if(file.size<1||file.size>25*1024*1024)return json({ok:false,error:"Audio file must be between 1 byte and 25 MB."},413);
   if(!/^audio\//.test(file.type)&&!["video/mp4","video/webm","application/octet-stream"].includes(file.type))return json({ok:false,error:"Unsupported audio format."},415);
   if(!["auto","hi","mr","en"].includes(language)||!["transcribe","translate"].includes(task))return json({ok:false,error:"Unsupported language or caption mode."},400);
-  const audio=Array.from(new Uint8Array(await file.arrayBuffer()));
-  const input={audio};if(language!=="auto")input.source_lang=language;if(task==="translate")input.target_lang="en";
+  const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+  const input={audio:btoa(binary),task};if(language!=="auto")input.language=language;
   const result=await env.AI.run("@cf/openai/whisper-large-v3-turbo",input);
   const textValue=String(result?.text||result?.transcription||"").trim();
   const segments=(Array.isArray(result?.segments)?result.segments:[]).map(s=>({start:Number(s.start),end:Number(s.end),text:String(s.text||"").trim()})).filter(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.end>s.start&&s.text);
   const stamp=n=>{const ms=Math.max(0,Math.round(n*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000),mill=ms%1000;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(sec).padStart(2,"0")+"."+String(mill).padStart(3,"0");};
   const vtt="WEBVTT\\n\\n"+segments.map(s=>stamp(s.start)+" --> "+stamp(s.end)+"\\n"+s.text).join("\\n\\n");
-  return json({ok:true,text:textValue,segments,vtt,language:result?.language||language,model:"@cf/openai/whisper-large-v3-turbo"});
+  return json({ok:true,text:textValue,segments,vtt,language:result?.transcription_info?.language||language,model:"@cf/openai/whisper-large-v3-turbo"});
  }
  if(m==="POST"&&p==="/v1/studio/ai/assistant"){
   if(!env.AI?.run)return json({ok:false,error:"CSA AI is not configured on this staging API."},503);
