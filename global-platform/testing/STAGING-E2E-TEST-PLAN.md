@@ -410,3 +410,14 @@ The successful CI checks are deployment/source/security smoke evidence, not auth
 Do not send passwords, OTPs, recovery codes, cookies, ID tokens, KYC documents or payment secrets to ChatGPT or commit them to the repository. If the authorized staging admin or a safe KYC fixture is unavailable, keep dependent workflows BLOCKED rather than creating or elevating accounts manually.
 
 **Next execution step:** begin E2E-01 only after the dedicated client test identity is available; verify the active URL and staging API mode first, submit one clearly labelled synthetic project, and confirm both client history and the admin queue/database state before marking PASS.
+
+### Admin sign-in UI accuracy fix — 2026-11-29
+
+The admin login page previously told administrators to add their Google email to the Worker `ADMIN_EMAILS` allowlist. That instruction was stale and contradicted the current staging API source, which requires a matching active row in `global_admin_authorizations` synchronized from CSA Super Admin; an email allowlist alone must not create admin access.
+
+Updated `global-platform/admin-login.html` on staging commit `ed6b0bb152d24bf185e45c405d08d8910c521878`:
+- The page now states that access requires an active administrator identity authorized by CSA Super Admin.
+- It explains that the verified Google email must match an active synchronized authorization.
+- It explicitly says an email allowlist alone does not grant access and reminds users not to share passwords, OTPs or secret keys.
+
+This is a frontend wording correction only. No admin account, authorization row, role, API permission, Worker binding, database, secret, or production resource was changed. It does not prove the authenticated admin sync flow works; that remains a staging E2E/security test gate.
