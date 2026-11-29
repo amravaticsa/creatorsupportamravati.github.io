@@ -14,3 +14,56 @@
 @media(max-width:700px){.top-inner{flex-direction:column;gap:2px}.nav{padding:13px 4.5%;flex-wrap:wrap;gap:13px}.navlinks{order:3;width:100%;gap:19px;overflow-x:auto;padding:4px 0}.nav-actions{margin-left:auto;gap:13px}.nav-login{font-size:11px}.nav-cta{font-size:11px;padding:10px 12px}.brand{font-size:21px}.hero{padding:59px 0 52px}.hero h1{font-size:44px;letter-spacing:-1.6px}.hero-lead{font-size:14px}.hero-proof{gap:8px;font-size:9px}.hero-art{min-height:330px}.art-window{padding:0 15px 16px}.floating-note{right:-2px;bottom:8px}.floating-tag{left:0;top:9px}.trust-inner{align-items:flex-start;flex-direction:column;gap:9px}.trust-inner>div{gap:11px;flex-wrap:wrap}.section{padding:62px 0}.section-heading{display:block}.section-heading>p{margin-top:15px}.service-grid{grid-template-columns:repeat(2,1fr)}.service-card{padding:18px;min-height:235px}.why-section{padding:60px 0}.why-layout{grid-template-columns:1fr;gap:34px}.workflow-grid{gap:10px}.workflow-grid article{padding:18px 15px}.client-cta{align-items:flex-start;flex-direction:column}.editor-invite-inner{align-items:flex-start;flex-direction:column;padding:22px}.footer-inner{gap:14px}.footer-inner>div{margin-left:0;width:100%;order:3}.footer-inner small{width:100%}}
 @media(max-width:430px){.nav-actions{gap:8px}.nav-login{font-size:10px}.nav-cta{padding:9px 10px}.hero h1{font-size:39px}.hero-art{min-height:295px}.art-window{width:100%;transform:none}.art-milestones{font-size:7px}.floating-note{right:0;bottom:-2px}.floating-tag{font-size:7px}.service-grid,.workflow-grid{grid-template-columns:1fr}.service-card{min-height:205px}.workflow-grid article{min-height:180px}.services-note{align-items:flex-start;flex-wrap:wrap}.footer-inner>div{gap:14px;font-size:10px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
+
+
+/* CSA Global client workspace refresh */
+body:has(.client-dashboard:not([hidden])){background:#f4f6fa}
+.client-dashboard{padding-top:22px}
+.client-welcome{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:34px 38px;margin:8px 0 22px;border-radius:18px;background:linear-gradient(115deg,#101b35 0%,#1b3155 68%,#29466d 100%);color:#fff;box-shadow:0 18px 45px #101b3518;position:relative;overflow:hidden}
+.client-welcome:after{content:"";position:absolute;width:280px;height:280px;border:1px solid #ffffff18;border-radius:50%;right:8%;top:-190px;box-shadow:0 0 0 38px #ffffff08,0 0 0 78px #ffffff05;pointer-events:none}
+.client-welcome>div,.client-welcome>a{position:relative;z-index:1}
+.client-kicker,.client-section-heading>span{font-size:10px;letter-spacing:1.8px;font-weight:800;color:#e7bd58}
+.client-welcome h2{font:800 clamp(25px,3vw,36px)/1.15 Manrope,"DM Sans",sans-serif;letter-spacing:-1.2px;color:#fff;margin:10px 0}
+.client-welcome p{color:#c5d0e2;font-size:13px;margin:0;max-width:580px}
+.client-welcome .btn-primary{white-space:nowrap}
+.client-shortcuts{display:flex;gap:7px;overflow-x:auto;padding:9px;margin:0 0 30px;background:#fff;border:1px solid #e7ebf2;border-radius:12px;box-shadow:0 5px 18px #17233b08;position:sticky;top:74px;z-index:12}
+.client-shortcuts a{white-space:nowrap;padding:9px 13px;border-radius:8px;font-size:11px;font-weight:800;color:#596579;transition:background .2s,color .2s}
+.client-shortcuts a:hover,.client-shortcuts a:focus{background:#101b35;color:#fff;outline:none}
+.client-section-heading{margin:34px 0 13px}
+.client-section-heading h2{font:800 22px/1.25 Manrope,"DM Sans",sans-serif;letter-spacing:-.6px;color:#17233b;margin:5px 0}
+.client-dashboard>.muted{font-size:13px}
+.client-dashboard .panel,.client-dashboard form.panel,.client-module{background:#fff;border:1px solid #e6eaf1;border-radius:14px;padding:25px;box-shadow:0 8px 26px #17233b07}
+.client-dashboard .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}
+.client-dashboard .field{min-width:0}
+.client-dashboard .field.full{grid-column:1/-1}
+.client-dashboard label{display:block;color:#344054;font-size:11px;font-weight:800;letter-spacing:.02em;margin-bottom:6px}
+.client-dashboard input,.client-dashboard select,.client-dashboard textarea{width:100%;min-height:44px;border:1px solid #dce2eb;border-radius:8px;background:#fbfcfe;padding:10px 12px;color:#172033;font:13px "DM Sans",Arial,sans-serif;outline:none;transition:border .18s,box-shadow .18s,background .18s}
+.client-dashboard textarea{min-height:116px;resize:vertical}
+.client-dashboard input:focus,.client-dashboard select:focus,.client-dashboard textarea:focus{border-color:#b68b31;background:#fff;box-shadow:0 0 0 3px #f4bd4528}
+.client-dashboard input[type=file]{padding:9px;background:#f8f9fc}
+.client-dashboard input[type=file]::file-selector-button{border:0;border-radius:6px;background:#e9edf4;color:#263651;padding:8px 11px;margin-right:10px;font-weight:700;cursor:pointer}
+.client-dashboard .form-section-title{font:800 15px Manrope,sans-serif;color:#1c2942;margin:9px 0 3px}
+.client-dashboard .muted,.client-dashboard small.muted{color:#758095;font-size:12px}
+.client-dashboard .btn.dark{background:#101b35;color:#fff;padding:14px 22px}
+.client-dashboard .btn.outline{background:#fff;border:1px solid #d9dfe9;color:#263651}
+.client-dashboard #project-message,.client-dashboard #video-editing-message,.client-dashboard #legacy-claim-message{padding-top:5px;font-size:12px}
+.client-dashboard h2:not(.client-section-heading h2){font:800 20px Manrope,sans-serif;letter-spacing:-.4px;color:#17233b;margin:30px 0 8px}
+.client-module{margin:22px 0}
+.client-module h2{margin-top:0!important}
+.client-dashboard #client-projects,.client-dashboard #client-quotes,.client-dashboard #client-notifications,.client-dashboard #client-refunds,.client-dashboard #client-upload-history{display:grid;gap:13px}
+.client-dashboard .card{background:#fff;border:1px solid #e5e9f0;border-radius:12px;padding:18px;box-shadow:0 5px 18px #17233b08}
+.client-dashboard .card h3,.client-dashboard .card h4{color:#1b2941;font-family:Manrope,sans-serif}
+.client-dashboard .stats{gap:12px}
+.client-dashboard .field.full:has(.form-section-title){padding-top:9px;border-top:1px solid #edf0f5}
+@media(max-width:700px){
+ .client-dashboard{padding-top:12px}
+ .client-welcome{align-items:flex-start;flex-direction:column;padding:25px 22px;gap:18px}
+ .client-welcome .btn{width:100%}
+ .client-shortcuts{top:65px;margin-bottom:22px}
+ .client-section-heading{margin-top:27px}
+ .client-dashboard .panel,.client-dashboard form.panel,.client-module{padding:17px;border-radius:12px}
+ .client-dashboard .form{grid-template-columns:1fr;gap:14px}
+ .client-dashboard .field.full{grid-column:auto}
+ .client-dashboard .btn.dark,.client-dashboard .btn.outline{width:100%}
+}
+@media(prefers-reduced-motion:reduce){.client-dashboard *{scroll-behavior:auto}}
