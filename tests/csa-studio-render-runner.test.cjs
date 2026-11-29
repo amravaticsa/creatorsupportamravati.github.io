@@ -1,0 +1,58 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+
+const source=fs.readFileSync(path.join(__dirname,"../studio/api/worker.js"),"utf8");
+const loadWorker=()=>import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+
+function mockEnv({job=null,claimed=null,secret="x".repeat(48)}={}){
+ const calls=[];
+ const DB={prepare(sql){return{bind(...args){return{
+  first:async()=>{calls.push({sql,args,method:"first"});if(sql.includes("RETURNING id,project_id"))return claimed;if(sql.startsWith("SELECT * FROM studio_render_jobs"))return job;return null;},
+  run:async()=>{calls.push({sql,args,method:"run"});return{meta:{changes:1}};},
+  all:async()=>({results:[]})
+ };}}}};
+ return{env:{DB,MEDIA:{},RENDER_RUNNER_TOKEN:secret},calls};
+}
+const request=(path,method="POST",headers={},body)=>new Request("https://worker.test"+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
+
+test("render runner refuses requests until a long secret is configured",async()=>{
+ const {default:worker}=await loadWorker();const {env}=mockEnv({secret:""});
+ const response=await worker.fetch(request("/internal/render-jobs/claim"),env);
+ assert.equal(response.status,503);
+});
+test("render runner rejects an incorrect bearer token",async()=>{
+ const {default:worker}=await loadWorker();const {env}=mockEnv();
+ const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer wrong","X-Render-Worker":"runner-1"}),env);
+ assert.equal(response.status,503);
+});
+test("claim requires a stable worker identity",async()=>{
+ const {default:worker}=await loadWorker();const {env}=mockEnv();
+ const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer "+"x".repeat(48)}),env);
+ assert.equal(response.status,400);
+});
+test("claim atomically returns one queued job to an authenticated runner",async()=>{
+ const {default:worker}=await loadWorker();
+ const claimed={id:"job-1",project_id:"project-1",owner_user_id:"user-1",preset:"1080p",manifest_json:'{"schema":"csa-render-manifest-v1","mediaIds":[]}'};
+ const {env,calls}=mockEnv({claimed});
+ const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"}),env);
+ const data=await response.json();
+ assert.equal(response.status,200);assert.equal(data.job.id,"job-1");assert.equal(data.job.worker,"runner-A");
+ assert.match(calls[0].sql,/UPDATE studio_render_jobs SET status='processing'/);
+});
+test("a runner cannot report progress for another worker's job",async()=>{
+ const {default:worker}=await loadWorker();
+ const job={id:"job-1",status:"processing",worker_id:"runner-A"};
+ const {env,calls}=mockEnv({job});
+ const response=await worker.fetch(request("/internal/render-jobs/job-1/progress","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-B"},{progress:50}),env);
+ assert.equal(response.status,403);assert.equal(calls.filter(x=>x.method==="run").length,0);
+});
+test("the owning runner can persist bounded progress",async()=>{
+ const {default:worker}=await loadWorker();
+ const job={id:"job-1",status:"processing",worker_id:"runner-A"};
+ const {env,calls}=mockEnv({job});
+ const response=await worker.fetch(request("/internal/render-jobs/job-1/progress","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"},{progress:50}),env);
+ const data=await response.json();assert.equal(response.status,200);assert.equal(data.progress,50);
+ assert.equal(calls.filter(x=>x.method==="run").length,1);
+});
