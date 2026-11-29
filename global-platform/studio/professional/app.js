@@ -1,9 +1,9 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),API="https://csa-studio-api-isolated-staging.creatorsupportamravati.workers.dev";
 const token=sessionStorage.getItem("csa_global_token");let user=null;try{user=JSON.parse(sessionStorage.getItem("csa_global_user")||"null")}catch{}
-if(!token||!user||!["client","editor","admin","staff"].includes(user.role)){try{sessionStorage.setItem("csa_global_return_to","/studio/")}catch{}$("login").hidden=false;return;}
+if(!token||!user||!["client","editor","admin","staff"].includes(user.role)){try{sessionStorage.setItem("csa_global_return_to","/studio/professional/")}catch{}const loginLink=$("login")?.querySelector("a");if(loginLink){loginLink.href="/studio/professional/login.html";loginLink.textContent="Secure Editor Login";} $("login").hidden=false;return;}
 $("app").hidden=false;$("user-chip").textContent=(user.email||"CSA user")+" · "+user.role;
-$("signout").onclick=()=>{sessionStorage.removeItem("csa_global_token");sessionStorage.removeItem("csa_global_user");location.href="/login.html";};
+$("signout").onclick=()=>{sessionStorage.removeItem("csa_global_token");sessionStorage.removeItem("csa_global_user");location.href="/studio/professional/login.html";};
 const C=window.CSATimeline,urls=new Map(),fileRefs=new Map(),cloudLoads=new Map();let S=new C.TimelineStore(C.createProject("Untitled project","16:9")),cloudProjectId=null,mediaPick=null,zoom=100,drag=null,playing=false,raf=0,last=0,active=null,unsubscribe=null;
 const video=$("video"),previewCanvas=$("preview-canvas"),previewCtx=previewCanvas.getContext("2d"),previewImages=new Map(),msg=t=>$("message").textContent=t,pad=n=>String(Math.floor(n)).padStart(2,"0");
 const tc=t=>{let f=Math.floor(Math.max(0,t)*30),ff=f%30,s=Math.floor(f/30)%60,m=Math.floor(f/1800)%60,h=Math.floor(f/108000);return [h,m,s,ff].map(pad).join(":")};
