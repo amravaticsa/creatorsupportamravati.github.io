@@ -56,3 +56,14 @@ test("the owning runner can persist bounded progress",async()=>{
  const data=await response.json();assert.equal(response.status,200);assert.equal(data.progress,50);
  assert.equal(calls.filter(x=>x.method==="run").length,1);
 });
+
+test("AI transcription endpoint requires an authenticated CSA account",async()=>{
+ const {default:worker}=await loadWorker();const {env}=mockEnv();
+ const response=await worker.fetch(request("/v1/studio/ai/transcribe","POST"),env);
+ assert.equal(response.status,401);
+});
+test("AI editing assistant endpoint requires an authenticated CSA account",async()=>{
+ const {default:worker}=await loadWorker();const {env}=mockEnv();
+ const response=await worker.fetch(request("/v1/studio/ai/assistant","POST"),env);
+ assert.equal(response.status,401);
+});
