@@ -15,6 +15,7 @@ ENVIRONMENT = "staging"
 binding = "DB"
 database_name = "csa-global-platform-isolated-staging"
 database_id = "6a32dda3-b8c5-413c-9f51-58f0a9fa0712"
+migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "MEDIA"
