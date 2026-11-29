@@ -23,6 +23,8 @@ jobs:
           node-version: 22
       - name: Validate Worker JavaScript
         run: node --check studio/api/worker.js
+      - name: Run render runner security tests
+        run: node --test tests/csa-studio-render-runner.test.cjs
       - name: Confirm render migration files exist
         run: |
           test -s studio/migrations/0002_render_orchestration.sql
