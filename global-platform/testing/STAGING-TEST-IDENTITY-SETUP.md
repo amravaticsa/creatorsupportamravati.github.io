@@ -161,3 +161,30 @@ Use these staging-only hosts for operations QA:
 The isolated admin hosts are protected by Cloudflare Access; an unauthenticated API request may return 401/403 or redirect only to the configured CSA Cloudflare Access login domain. Do not use `admin.creatorsupportamravati.in` or `superadmin.creatorsupportamravati.in` for staging QA.
 
 No test identities were created by this recheck. Continue to use separate, user-controlled QA identities and the normal application onboarding/review flows. Do not create or elevate an admin by direct database writes.
+
+## Client registration execution checklist — 2026-11-29
+
+Current QA build (supersedes all historical deployment URLs above):
+- Immutable frontend: https://fd718601.csa-global-staging.pages.dev/
+- Client sign-in: https://fd718601.csa-global-staging.pages.dev/login.html
+- Client portal: https://fd718601.csa-global-staging.pages.dev/portal.html
+- Staging API: https://csa-global-api-staging.creatorsupportamravati.workers.dev
+- Staging branch commit: `52dacf69088d210eaf08269f98046b4764182cda`
+
+### E2E-01 — client-only first pass
+
+1. Open the immutable client sign-in URL above. Before entering Google credentials, confirm the address bar still shows exactly `fd718601.csa-global-staging.pages.dev`. Stop if redirected elsewhere.
+2. Use a dedicated Google test identity controlled by the operator. Do not share its password, OTP, recovery code, browser session, cookie or ID token.
+3. Confirm the portal shows the signed-in account as role `client` and status `active`. If not, stop; do not modify local storage, claims, role or database.
+4. Submit one synthetic project titled `[STAGING QA] Client registration and project queue — 2026-11-29`. Use non-commercial test content only.
+5. Complete the required fields with synthetic test values: category, brief, communication language, source language, output language, client country, city, project mode, preferred deadline, and currency. Select `Recommend a budget` if no test budget is being evaluated; otherwise use an explicitly synthetic INR amount. Keep the source-file upload empty on this first pass.
+6. Submit once. Wait for the generated project code and success status. Do not double-click or resubmit after a timeout; first refresh the portal and inspect `Your projects with CSA`.
+7. Verify the project appears exactly once in the client's project history. Record only the project code, UTC timestamp, build commit and result.
+8. Have an already authorized staging Admin independently verify that the same project appears once in the Admin queue. Do not grant yourself Admin access or alter authorization records.
+
+### Pass criteria and boundaries
+
+- PASS only after the client identity/role/status and one matching project record are verified, and the same project is visible once in the authorized Admin queue.
+- If no authorized staging Admin is available, record the client-side checks separately and keep the Admin queue verification BLOCKED.
+- Keep uploads, editor onboarding/KYC, tender publication, assignments, payment, refund and production changes out of this first pass.
+- After evidence is recorded, use the supported staging workflow to remove test data only if the application exposes a safe cleanup action; otherwise leave it clearly labelled as QA and record that cleanup is pending. Never delete rows directly from D1.
