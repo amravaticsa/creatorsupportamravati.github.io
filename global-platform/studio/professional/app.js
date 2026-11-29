@@ -109,5 +109,35 @@ aiApply.onclick=()=>{
  }
  aiApply.disabled=true;msg("Applied "+applied+" AI edit adjustments. Review the timeline and save your project.");
 };
+
+const sceneDetectButton=$("scene-detect"),sceneThreshold=$("scene-threshold"),sceneStatus=$("scene-status");
+function waitForMediaEvent(el,event,timeout=12000){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(Error("Video "+event+" timed out."));},timeout);const cleanup=()=>{clearTimeout(timer);el.removeEventListener(event,done);el.removeEventListener("error",fail);};const done=()=>{cleanup();resolve();},fail=()=>{cleanup();reject(Error("Video decode failed."));};el.addEventListener(event,done,{once:true});el.addEventListener("error",fail,{once:true});});}
+async function detectSceneCuts(videoUrl,clip,threshold){
+ const source=document.createElement("video");source.muted=true;source.preload="auto";source.playsInline=true;source.src=videoUrl;source.load();
+ await waitForMediaEvent(source,"loadedmetadata",20000);
+ const duration=Math.min(clip.sourceOut,Number(source.duration)||clip.sourceOut)-clip.sourceIn;
+ if(duration<2){source.removeAttribute("src");source.load();return [];}
+ const canvas=document.createElement("canvas");canvas.width=32;canvas.height=18;const ctx=canvas.getContext("2d",{willReadFrequently:true});
+ const sample=async(time)=>{source.currentTime=Math.max(0,Math.min(source.duration-.05,time));await waitForMediaEvent(source,"seeked",8000);ctx.drawImage(source,0,0,32,18);const data=ctx.getImageData(0,0,32,18).data;const values=new Float32Array(32*18);for(let i=0,j=0;i<data.length;i+=4,j++)values[j]=(data[i]*.299+data[i+1]*.587+data[i+2]*.114)/255;return values;};
+ const cuts=[];let previous=null,lastCut=-2,step=0.75,samples=Math.min(600,Math.floor(duration/step));
+ try{for(let i=1;i<=samples;i++){const local=Math.min(duration-.08,i*step),frame=await sample(clip.sourceIn+local);if(previous){let diff=0;for(let j=0;j<frame.length;j++)diff+=Math.abs(frame[j]-previous[j]);diff/=frame.length;if(diff>=threshold&&local-lastCut>=1.25){cuts.push(local);lastCut=local;}}previous=frame;}}
+ finally{source.pause();source.removeAttribute("src");source.load();}
+ return cuts;
+}
+sceneDetectButton.onclick=async()=>{
+ const candidates=S.project.clips.filter(c=>media(c)?.type?.startsWith("video/"));
+ if(!candidates.length){msg("Timeline में पहले video clip जोड़ें.");return;}
+ sceneDetectButton.disabled=true;const original=sceneDetectButton.textContent;sceneDetectButton.textContent="Analyzing scenes…";let total=0;
+ try{
+  for(let index=0;index<candidates.length;index++){
+   const originalClip=candidates[index],m=media(originalClip);sceneStatus.textContent="Analyzing "+(m?.name||"video")+" ("+(index+1)+"/"+candidates.length+")";
+   const url=m.localUrl||await loadCloudMedia(m);const cuts=await detectSceneCuts(url,originalClip,Math.max(.12,Math.min(.8,Number(sceneThreshold.value)||.36)));
+   for(const local of cuts.sort((x,y)=>y-x)){const timeline=originalClip.timelineStart+local/Math.max(.1,originalClip.speed||1);if(C.findClip(S.project,originalClip.id))S.splitClip(originalClip.id,timeline);total++;}
+  }
+  sceneStatus.textContent=total?("Found and split "+total+" scene boundaries. Review the timeline; use Undo if needed."):"No strong scene changes detected. Try a lower threshold.";
+  msg(sceneStatus.textContent);
+ }catch(error){sceneStatus.textContent="Scene detection failed: "+error.message;msg(sceneStatus.textContent);}
+ finally{sceneDetectButton.disabled=false;sceneDetectButton.textContent=original;}
+};
 bindStore();render();initCloud();
 })();
