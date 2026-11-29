@@ -22,7 +22,7 @@ async function route(req,env){const u=new URL(req.url),p=u.pathname.replace(/\/$
   const form=await req.formData(),file=form.get("audio"),language=String(form.get("language")||"auto"),task=String(form.get("task")||"transcribe");
   if(!(file instanceof File))return json({ok:false,error:"Choose an audio file."},400);
   if(file.size<1||file.size>25*1024*1024)return json({ok:false,error:"Audio file must be between 1 byte and 25 MB."},413);
-  if(!/^audio\\//.test(file.type)&&!["video/mp4","video/webm","application/octet-stream"].includes(file.type))return json({ok:false,error:"Unsupported audio format."},415);
+  if(!/^audio\//.test(file.type)&&!["video/mp4","video/webm","application/octet-stream"].includes(file.type))return json({ok:false,error:"Unsupported audio format."},415);
   if(!["auto","hi","mr","en"].includes(language)||!["transcribe","translate"].includes(task))return json({ok:false,error:"Unsupported language or caption mode."},400);
   const audio=Array.from(new Uint8Array(await file.arrayBuffer()));
   const input={audio};if(language!=="auto")input.source_lang=language;if(task==="translate")input.target_lang="en";
