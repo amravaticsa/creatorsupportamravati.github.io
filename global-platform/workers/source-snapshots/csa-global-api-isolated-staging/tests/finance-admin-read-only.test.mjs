@@ -27,7 +27,7 @@ test("refund mutations require finance.refunds, which Finance Admin is not grant
   const map = api.slice(start, end > start ? end : api.length);
   assert.match(map, /client-refunds/);
   assert.match(map, /deposits/);
-  assert.match(map, /finance\\.refunds/);
+  assert.match(map, /finance\.refunds/);
   assert.equal(rolePermissions("finance_admin").includes("finance.refunds"), false);
 });
 
@@ -42,8 +42,8 @@ test("client refund processing is staging-only and requires Razorpay test creden
   const end = api.indexOf('if(m==="GET"&&p==="/v1/client/balance"){', start);
   assert.ok(start >= 0 && end > start);
   const route = api.slice(start, end);
-  assert.match(route, /env\\.ENVIRONMENT!=="staging"/);
-  assert.match(route, /!env\\.RAZORPAY_KEY_ID\\|\\|!env\\.RAZORPAY_KEY_SECRET/);
-  assert.match(route, /!env\\.RAZORPAY_KEY_ID\\.startsWith\\("rzp_test_"\\)/);
+  assert.match(route, /env\.ENVIRONMENT!=="staging"/);
+  assert.match(route, /!env\.RAZORPAY_KEY_ID\|\|!env\.RAZORPAY_KEY_SECRET/);
+  assert.match(route, /!env\.RAZORPAY_KEY_ID\.startsWith\("rzp_test_"\)/);
   assert.match(route, /X-Refund-Idempotency/);
 });
