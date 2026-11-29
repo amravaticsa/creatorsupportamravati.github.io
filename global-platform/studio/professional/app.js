@@ -68,7 +68,7 @@ aiRun.onclick=async()=>{
  if(guestMode){msg("Sign in to use cloud AI processing. Guest editing remains free and local.");return;}
  aiRun.disabled=true;const label=aiRun.textContent;aiRun.textContent="AI is transcribing…";aiOutput.value="Uploading audio securely to CSA AI…";
  try{
-  const form=new FormData();form.append("audio",file,file.name);form.append("language",aiLanguage.value);form.append("task","transcribe");
+  const form=new FormData();form.append("audio",file,file.name);form.append("language",aiLanguage.value);form.append("task",$("ai-task").value);
   const response=await fetch(API+"/v1/studio/ai/transcribe",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const data=await response.json();if(!response.ok||data.ok===false)throw Error(data.error||("AI request failed ("+response.status+")"));
   aiOutput.value=data.text||"No speech was detected.";
