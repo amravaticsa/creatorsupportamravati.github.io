@@ -381,3 +381,32 @@ The staging deployment smoke run 45378143866 completed successfully on commit `0
 - Editor Staging portal route returns HTML; unsigned Editor bridge requests are rejected.
 
 These checks are infrastructure/security smoke tests only. The seven business workflows in the execution matrix remain BLOCKED until dedicated client/editor test identities, an authorized QA admin, synthetic media, approved country evidence, a pricing policy and Razorpay Test Mode configuration are available. Current data baseline: 2 client accounts, 3 country-unassigned projects, 0 editor profiles, 0 tenders, 0 assignments, 0 pricing policies, 0 payments/refunds/payouts, 0 Regional Admin principals and 0 legal reviews.
+
+## Latest verified deployment and next E2E gate — 2026-11-29
+
+**Current immutable Pages deployment:** https://4c2c2bf7.csa-global-staging.pages.dev  
+**Source commit:** `aab568443485eb732b5cb9090b9a92c8e7eda98a`  
+**Deployment workflow:** https://github.com/amravaticsa/creatorsupportamravati.github.io/actions/runs/46214778717 — success.  
+**API validation workflow:** https://github.com/amravaticsa/creatorsupportamravati.github.io/actions/runs/46214778686 — success.  
+**Finance permission regression correction:** https://github.com/amravaticsa/creatorsupportamravati.github.io/commit/aab568443485eb732b5cb9090b9a92c8e7eda98a
+
+The deployment run passed all configured checks: frontend routes/assets, main staging API health, isolated Regional Admin and Global API health/route guards, upload CORS preflight, unsigned bridge rejection, admin/Regional Admin session-protection checks, isolated Super Admin and Editor portal checks, and read-only staging API authorization boundaries. The API validation workflow and independent schema-snapshot job also completed successfully.
+
+### Important API routing distinction
+
+The deployed Pages frontend currently loads `assets/api-config.js`, whose explicit configuration is `mode: "legacy"`, `isolatedTrafficEnabled: false`, and `activeBaseUrl` = the main staging API `https://csa-global-api-staging.creatorsupportamravati.workers.dev`. This is intentional: the isolated API is not yet the default client-facing Pages API. The isolated Worker was separately checked by the deployment workflow; that does not mean client/editor browser traffic is using it.
+
+Do not replace the frontend config with `api-config-isolated.js` or enable isolated traffic until the identity, role/authorization, storage, data reconciliation, rollback and acceptance gates are explicitly completed. Do not point production at either staging API.
+
+### Interactive E2E status remains BLOCKED
+
+The successful CI checks are deployment/source/security smoke evidence, not authenticated business-workflow evidence. E2E-01 through E2E-07 remain BLOCKED pending:
+- a dedicated client Google test identity;
+- a separate editor Google test identity and a consented/platform-provided KYC test fixture;
+- an already-authorized staging admin identity with the required permissions;
+- small synthetic test media/source files;
+- Razorpay Test Mode credentials and webhook configuration before payment/refund tests.
+
+Do not send passwords, OTPs, recovery codes, cookies, ID tokens, KYC documents or payment secrets to ChatGPT or commit them to the repository. If the authorized staging admin or a safe KYC fixture is unavailable, keep dependent workflows BLOCKED rather than creating or elevating accounts manually.
+
+**Next execution step:** begin E2E-01 only after the dedicated client test identity is available; verify the active URL and staging API mode first, submit one clearly labelled synthetic project, and confirm both client history and the admin queue/database state before marking PASS.
