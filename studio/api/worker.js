@@ -16,6 +16,35 @@ async function route(req,env){const u=new URL(req.url),p=u.pathname.replace(/\/$
  if(m==="GET"&&p==="/health")return json({ok:true,service:"csa-studio-api",environment:env.ENVIRONMENT||"unknown",time:new Date().toISOString()});
  if(m==="OPTIONS")return new Response(null,{status:204});
  const user=p.startsWith("/internal/render-jobs")?null:await authenticate(req,env);
+
+ if(m==="POST"&&p==="/v1/studio/ai/transcribe"){
+  if(!env.AI?.run)return json({ok:false,error:"CSA AI is not configured on this staging API."},503);
+  const form=await req.formData(),file=form.get("audio"),language=String(form.get("language")||"auto"),task=String(form.get("task")||"transcribe");
+  if(!(file instanceof File))return json({ok:false,error:"Choose an audio file."},400);
+  if(file.size<1||file.size>25*1024*1024)return json({ok:false,error:"Audio file must be between 1 byte and 25 MB."},413);
+  if(!/^audio\\//.test(file.type)&&!["video/mp4","video/webm","application/octet-stream"].includes(file.type))return json({ok:false,error:"Unsupported audio format."},415);
+  if(!["auto","hi","mr","en"].includes(language)||!["transcribe","translate"].includes(task))return json({ok:false,error:"Unsupported language or caption mode."},400);
+  const audio=Array.from(new Uint8Array(await file.arrayBuffer()));
+  const input={audio};if(language!=="auto")input.source_lang=language;if(task==="translate")input.target_lang="en";
+  const result=await env.AI.run("@cf/openai/whisper-large-v3-turbo",input);
+  const textValue=String(result?.text||result?.transcription||"").trim();
+  const segments=(Array.isArray(result?.segments)?result.segments:[]).map(s=>({start:Number(s.start),end:Number(s.end),text:String(s.text||"").trim()})).filter(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.end>s.start&&s.text);
+  const stamp=n=>{const ms=Math.max(0,Math.round(n*1000)),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),sec=Math.floor(ms%60000/1000),mill=ms%1000;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(sec).padStart(2,"0")+"."+String(mill).padStart(3,"0");};
+  const vtt="WEBVTT\\n\\n"+segments.map(s=>stamp(s.start)+" --> "+stamp(s.end)+"\\n"+s.text).join("\\n\\n");
+  return json({ok:true,text:textValue,segments,vtt,language:result?.language||language,model:"@cf/openai/whisper-large-v3-turbo"});
+ }
+ if(m==="POST"&&p==="/v1/studio/ai/assistant"){
+  if(!env.AI?.run)return json({ok:false,error:"CSA AI is not configured on this staging API."},503);
+  const b=await bodyJson(req,120000),prompt=String(b.prompt||"").trim(),project=b.project;
+  if(!prompt||prompt.length>2000)return json({ok:false,error:"Enter an editing request under 2,000 characters."},400);
+  if(!project||!Array.isArray(project.clips)||project.clips.length>500)return json({ok:false,error:"A valid timeline with up to 500 clips is required."},400);
+  const ids=new Set(project.clips.map(c=>String(c.id)));
+  const system="You are CSA Studio's editing assistant. Return only JSON with keys summary (string), edits (array), notes (array). Each edit must reference an existing clipId and may include effect (one of blur, brightness, contrast, saturation, grayscale), speed (0.25..4), scale (0.25..3), opacity (0..1), transitionIn (0..5), transitionOut (0..5). Do not invent clip IDs. Never return executable code, URLs, HTML, or file operations. Keep edits conservative and relevant to the request.";
+  const response=await env.AI.run("@cf/meta/llama-3.1-8b-instruct",{messages:[{role:"system",content:system},{role:"user",content:"Editing request: "+prompt+"\\nTimeline JSON: "+JSON.stringify(project)}],response_format:{type:"json_object"},max_tokens:1200,temperature:0.2});
+  let plan;try{plan=typeof response?.response==="string"?JSON.parse(response.response):response?.response||response;}catch{return json({ok:false,error:"AI returned an invalid edit plan. Please try a simpler request."},502);}
+  const edits=(Array.isArray(plan?.edits)?plan.edits:[]).filter(e=>ids.has(String(e.clipId))).slice(0,100).map(e=>{const x={clipId:String(e.clipId)};if(["blur","brightness","contrast","saturation","grayscale"].includes(e.effect))x.effect=e.effect;for(const k of ["speed","scale","opacity","transitionIn","transitionOut"]){if(e[k]!==undefined&&Number.isFinite(Number(e[k]))){const n=Number(e[k]);const ranges={speed:[.25,4],scale:[.25,3],opacity:[0,1],transitionIn:[0,5],transitionOut:[0,5]}[k];x[k]=Math.max(ranges[0],Math.min(ranges[1],n));}}return x;}).filter(e=>Object.keys(e).length>1);
+  return json({ok:true,plan:{summary:String(plan?.summary||"AI edit plan ready.").slice(0,1000),edits,notes:(Array.isArray(plan?.notes)?plan.notes:[]).map(n=>String(n).slice(0,300)).slice(0,10)},model:"@cf/meta/llama-3.1-8b-instruct"});
+ }
  if(m==="GET"&&p==="/v1/studio/me")return json({ok:true,user:{id:user.id,role:user.role,email:user.email}});
  if(m==="GET"&&p==="/v1/studio/projects"){const r=await env.DB.prepare("SELECT id,title,aspect_ratio,width,height,frame_rate,created_at,updated_at FROM studio_projects WHERE owner_user_id=? ORDER BY updated_at DESC LIMIT 100").bind(user.id).all();return json({ok:true,projects:r.results||[]});}
  if(m==="POST"&&p==="/v1/studio/projects"){const b=await bodyJson(req,100000);const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM studio_projects WHERE owner_user_id=?").bind(user.id).first();if(Number(count?.n||0)>=200)return json({ok:false,error:"Studio project limit reached for this account."},429);const title=String(b.title||"Untitled project").trim().slice(0,100)||"Untitled project",aspect=["16:9","9:16","1:1","4:5"].includes(b.aspectRatio)?b.aspectRatio:"16:9",width=aspect==="16:9"?1920:1080,height=aspect==="9:16"?1920:aspect==="1:1"?1080:aspect==="4:5"?1350:1080,pid=id();await env.DB.prepare("INSERT INTO studio_projects(id,owner_user_id,title,aspect_ratio,width,height,frame_rate,edit_state_json) VALUES(?,?,?,?,?,?,30,'{}')").bind(pid,user.id,title,aspect,width,height).run();return json({ok:true,project:{id:pid,title,aspect_ratio:aspect,width,height}},201);}
