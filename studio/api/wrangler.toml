@@ -11,6 +11,9 @@ ALLOWED_ORIGINS = "https://csa-global-staging.pages.dev,https://fd4c1b24.csa-glo
 ENVIRONMENT = "staging"
 # The render runner is external; configure RENDER_RUNNER_TOKEN with wrangler secret put.
 
+[ai]
+binding = "AI"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "csa-global-platform-isolated-staging"
