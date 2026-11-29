@@ -46,6 +46,6 @@ The `csa-global-staging` Pages project is Direct Upload. The repository now incl
 One repository secret is required before the workflow can succeed:
 - `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with **Cloudflare Pages: Edit** permission for this account.
 
-Add it in GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Do not paste the token into chat or commit it to the repository. Then run the workflow manually from Actions, or push a later change to this feature branch. The expected preview hostname is `csa-studio-professional.csa-global-staging.pages.dev`; verify the completed deployment in the workflow output before using it.
+Add it in GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Do not paste the token into chat or commit it to the repository. Then run the workflow manually from Actions, or push a later change to this feature branch. The staging workflow has successfully deployed preview `https://csa-studio-professional.csa-global-staging.pages.dev/studio/professional/` (deployment ID `9665aea3-ee91-4191-a733-7ece9a4e08bc`, GitHub Actions run `46260522292`). This is a preview environment, not production.
 
 The Cloudflare API connector can retrieve the short-lived Pages upload JWT, but its available request interface cannot pass the required Authorization header to the Pages asset endpoints. The GitHub Actions Wrangler workflow is the supported deployment path instead.
