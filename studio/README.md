@@ -38,3 +38,14 @@ This is a functional development editor, not a completed Premiere/DaVinci replac
 - Rendering: separate FFmpeg container/VM worker pool behind a queue; do not transcode 4K inside a normal Cloudflare Worker request.
 - AI: queued transcription, scene detection, silence analysis, captions and smart reframing.
 - Security: private R2, short-lived media access, project ownership, user quotas, upload limits, render concurrency and retention policies.
+
+
+## Deploy the complete staging Pages snapshot
+The `csa-global-staging` Pages project is Direct Upload. The repository now includes `.github/workflows/deploy-csa-studio-staging.yml`, which deploys the complete `global-platform/` snapshot as a Pages preview named `csa-studio-professional`.
+
+One repository secret is required before the workflow can succeed:
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with **Cloudflare Pages: Edit** permission for this account.
+
+Add it in GitHub → repository Settings → Secrets and variables → Actions → New repository secret. Do not paste the token into chat or commit it to the repository. Then run the workflow manually from Actions, or push a later change to this feature branch. The expected preview hostname is `csa-studio-professional.csa-global-staging.pages.dev`; verify the completed deployment in the workflow output before using it.
+
+The Cloudflare API connector can retrieve the short-lived Pages upload JWT, but its available request interface cannot pass the required Authorization header to the Pages asset endpoints. The GitHub Actions Wrangler workflow is the supported deployment path instead.
