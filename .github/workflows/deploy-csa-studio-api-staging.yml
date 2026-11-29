@@ -1,0 +1,37 @@
+name: Deploy CSA Studio API (isolated staging)
+
+on:
+  push:
+    branches:
+      - feature/csa-studio-professional-core
+    paths:
+      - "studio/api/**"
+      - "studio/migrations/**"
+      - ".github/workflows/deploy-csa-studio-api-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Worker JavaScript
+        run: node --check studio/api/worker.js
+      - name: Apply isolated staging migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 9a6f6dbd52dcdcf349fb011ad8783773
+        run: npx --yes wrangler@4 d1 execute csa-global-platform-isolated-staging --remote --file=studio/migrations/0002_render_orchestration.sql --config studio/api/wrangler.toml
+      - name: Deploy isolated staging API
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 9a6f6dbd52dcdcf349fb011ad8783773
+          workingDirectory: studio/api
+          command: deploy
