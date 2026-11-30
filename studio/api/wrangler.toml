@@ -22,3 +22,19 @@ database_id = "6a32dda3-b8c5-413c-9f51-58f0a9fa0712"
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "csa-video-editing-isolated-staging"
+
+# New DO-managed runner. The legacy scheduler-backed app remains untouched.
+[[containers]]
+class_name = "CsaStudioRenderContainer"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+image = "registry.cloudflare.com/9a6f6dbd52dcdcf349fb011ad8783773/csa-studio-render-worker:staging@sha256:525c1f34c5ee84ad56eeb3b6258830b1e182c958e202c3e6b7aa88c1c941250a"
+
+[[durable_objects.bindings]]
+name = "RENDER_CONTAINER"
+class_name = "CsaStudioRenderContainer"
+
+[exports.CsaStudioRenderContainer]
+type = "durable-object"
+storage = "sqlite"
