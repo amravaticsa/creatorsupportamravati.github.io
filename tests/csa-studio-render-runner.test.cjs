@@ -41,7 +41,7 @@ test("claim atomically returns one queued job to an authenticated runner",async(
  const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"}),env);
  const data=await response.json();
  assert.equal(response.status,200);assert.equal(data.job.id,"job-1");assert.equal(data.job.worker,"runner-A");
- assert.match(calls[0].sql,/UPDATE studio_render_jobs SET status='processing'/);
+ assert.match(calls[1].sql,/UPDATE studio_render_jobs SET status='processing'/);\n assert.match(calls[1].sql,/attempt_count=attempt_count\\+1/);
 });
 test("a runner cannot report progress for another worker's job",async()=>{
  const {default:worker}=await loadWorker();
@@ -59,6 +59,23 @@ test("the owning runner can persist bounded progress",async()=>{
  assert.equal(calls.filter(x=>x.method==="run").length,1);
 });
 
+test("heartbeat refreshes the persisted render lease timestamp",async()=>{
+ const {default:worker}=await loadWorker();
+ const job={id:"job-1",status:"processing",worker_id:"runner-A"};
+ const {env,calls}=mockEnv({job});
+ const response=await worker.fetch(request("/internal/render-jobs/job-1/heartbeat","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"}),env);
+ assert.equal(response.status,200);
+ assert.ok(calls.some(x=>x.method==="run"&&/SET updated_at=strftime/.test(x.sql)));
+});
+test("stale render leases are reclaimed only below the three-attempt ceiling",async()=>{
+ const {default:worker}=await loadWorker();
+ const {env,calls}=mockEnv();
+ const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-B"}),env);
+ assert.equal(response.status,200);
+ assert.match(calls[0].sql,/attempt_count>=3/);
+ assert.match(calls[1].sql,/updated_at<strftime/);
+ assert.match(calls[1].sql,/attempt_count<3/);
+});
 test("the owning runner can refresh the container heartbeat",async()=>{
  const {default:worker}=await loadWorker();
  const job={id:"job-1",status:"processing",worker_id:"runner-A"};
