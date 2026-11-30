@@ -1,0 +1,39 @@
+name: Deploy CSA Studio to isolated Cloudflare Pages staging
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/csa-studio-professional-core
+    paths:
+      - "global-platform/**"
+      - "studio/engine/**"
+      - "tests/**"
+      - ".github/workflows/deploy-csa-studio-staging.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout staging source
+        uses: actions/checkout@v4
+
+      - name: Validate CSA Studio JavaScript syntax
+        run: |
+          node --check studio/engine/timeline-core.js
+          node --check global-platform/studio/professional/app.js
+          node --check global-platform/studio/professional/browser-renderer.js
+          node --check studio/api/worker.js
+
+      - name: Run CSA Studio timeline regression tests
+        run: node --test tests/csa-studio-timeline.test.cjs
+
+      - name: Deploy complete Pages snapshot to preview
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: "9a6f6dbd52dcdcf349fb011ad8783773"
+          command: pages deploy global-platform --project-name csa-global-staging --branch csa-studio-professional

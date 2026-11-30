@@ -1,0 +1,43 @@
+name: Deploy CSA Studio API to isolated staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csa-studio-api-isolated-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/feature/csa-studio-professional-core'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout staging feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/csa-studio-professional-core
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate Worker and render runner source
+        working-directory: studio/api
+        run: |
+          node --check worker.js
+          node --check render-container.js
+
+      - name: Deploy isolated staging Worker with Wrangler
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: '9a6f6dbd52dcdcf349fb011ad8783773'
+          workingDirectory: studio/api
+          command: deploy
+
+      - name: Report staging-only deployment
+        run: echo "CSA Studio API deployment targeted only csa-studio-api-isolated-staging. Production was not targeted."

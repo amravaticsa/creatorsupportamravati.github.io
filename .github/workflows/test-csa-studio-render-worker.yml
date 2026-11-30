@@ -1,0 +1,52 @@
+name: Validate CSA Studio FFmpeg render worker
+
+on:
+  push:
+    branches:
+      - feature/csa-studio-ffmpeg-render-runner
+      - feature/csa-studio-professional-core
+    paths:
+      - "studio/render-worker/**"
+      - "studio/api/**"
+      - "studio/migrations/**"
+      - "tests/csa-studio-render-runner.test.cjs"
+      - ".github/workflows/test-csa-studio-render-worker.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "studio/render-worker/**"
+      - "studio/api/**"
+      - "studio/migrations/**"
+      - "tests/csa-studio-render-runner.test.cjs"
+      - ".github/workflows/test-csa-studio-render-worker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-render-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg and title font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check API and Durable Object syntax
+        run: |
+          node --check studio/api/worker.js
+          node --check studio/api/render-container.js
+      - name: Check Python syntax
+        run: python -m py_compile studio/render-worker/render_worker.py
+      - name: Run render worker tests
+        run: python -m unittest discover -s studio/render-worker -p "test_*.py" -v
+      - name: Build isolated runner image (no push)
+        run: docker build -t csa-studio-render-worker:ci studio/render-worker
