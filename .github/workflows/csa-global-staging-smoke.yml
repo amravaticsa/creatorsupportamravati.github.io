@@ -11,7 +11,11 @@ on:
       - "global-platform/assets/auth.js"
       - "global-platform/assets/portal.js"
       - "global-platform/login.html"
+      - "global-platform/login-isolated.html"
       - "global-platform/portal.html"
+      - "global-platform/portal-isolated.html"
+      - "global-platform/assets/api-config-isolated.js"
+      - "global-platform/workers/source-snapshots/csa-global-api-isolated-staging/index.js"
       - "global-platform/api/tests/client-onboarding-project-flow.test.mjs"
       - "global-platform/api/tests/client-upload-security.test.mjs"
       - "global-platform/api/tests/portal-workflows.test.mjs"
@@ -49,6 +53,47 @@ jobs:
               console.log("PASS: CSA Global staging API is reachable, reports staging mode, confirms D1 connectivity, and verifies required platform tables.");
             });
           ' <<< "$response"
+
+      - name: Check isolated staging API health and D1 schema
+        env:
+          API_URL: https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev/health
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error --max-time 20 "$API_URL")"
+          node -e '
+            let body = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => body += chunk);
+            process.stdin.on("end", () => {
+              const data = JSON.parse(body);
+              if (data.ok !== true || data.service !== "CSA Global API" || data.status !== "healthy" || data.d1_connected !== true || data.schema_ready !== true || data.missing_tables?.length || data.missing_views?.length || data.missing_columns?.length || data.mode !== "staging") {
+                console.error("Isolated staging API health/schema gate failed:", {status:data.status,d1_connected:data.d1_connected,schema_ready:data.schema_ready,missing_tables:data.missing_tables,missing_views:data.missing_views,missing_columns:data.missing_columns,mode:data.mode});
+                process.exit(1);
+              }
+              console.log("PASS: isolated API reports staging mode, connected D1 and complete required schema.");
+            });
+          ' <<< "$response"
+
+      - name: Verify isolated client API rejects unsigned requests and serves safe config
+        env:
+          API_BASE: https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 20 -o /tmp/csa-isolated-client.json -w '%{http_code}' "$API_BASE/v1/client/projects")"
+          if [ "$status" != "401" ]; then
+            echo "::error::Isolated client projects API must reject unsigned requests with HTTP 401; received HTTP $status."
+            cat /tmp/csa-isolated-client.json
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 "$API_BASE/v1/config" -o /tmp/csa-isolated-config.json
+          node -e '
+            const data = require("/tmp/csa-isolated-config.json");
+            if (data.ok !== true || data.environment !== "staging" || typeof data.google_client_id !== "string" || !/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(data.google_client_id)) {
+              console.error("Isolated staging auth config is missing or unsafe.");
+              process.exit(1);
+            }
+            console.log("PASS: isolated client API denies anonymous access and publishes staging-only Google sign-in config.");
+          '
 
       - name: Verify public authentication configuration
         env:
