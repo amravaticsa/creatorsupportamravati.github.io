@@ -3,7 +3,9 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 
-const source=fs.readFileSync(path.join(__dirname,"../studio/api/worker.js"),"utf8");
+const source=fs.readFileSync(path.join(__dirname,"../studio/api/worker.js"),"utf8")
+ .replace(/^import \{ CsaStudioRenderContainer \} from "\.\/render-container\.js";\s*/,"")
+ .replace(/^export \{ CsaStudioRenderContainer \};\s*/,"");
 const loadWorker=()=>import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
 function mockEnv({job=null,claimed=null,secret="x".repeat(48)}={}){
@@ -13,7 +15,7 @@ function mockEnv({job=null,claimed=null,secret="x".repeat(48)}={}){
   run:async()=>{calls.push({sql,args,method:"run"});return{meta:{changes:1}};},
   all:async()=>({results:[]})
  };}}}};
- return{env:{DB,MEDIA:{},RENDER_RUNNER_TOKEN:secret},calls};
+ return{env:{DB,MEDIA:{},RENDER_RUNNER_TOKEN:secret,RENDER_CONTAINER:{getByName(){return{fetch:async()=>new Response(JSON.stringify({ok:true}),{status:200})};}}},calls};
 }
 const request=(path,method="POST",headers={},body)=>new Request("https://worker.test"+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
 
@@ -57,6 +59,20 @@ test("the owning runner can persist bounded progress",async()=>{
  assert.equal(calls.filter(x=>x.method==="run").length,1);
 });
 
+test("the owning runner can refresh the container heartbeat",async()=>{
+ const {default:worker}=await loadWorker();
+ const job={id:"job-1",status:"processing",worker_id:"runner-A"};
+ const {env}=mockEnv({job});
+ const response=await worker.fetch(request("/internal/render-jobs/job-1/heartbeat","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"}),env);
+ const data=await response.json();assert.equal(response.status,200);assert.equal(data.heartbeat,true);
+});
+test("a different runner cannot refresh another job heartbeat",async()=>{
+ const {default:worker}=await loadWorker();
+ const job={id:"job-1",status:"processing",worker_id:"runner-A"};
+ const {env}=mockEnv({job});
+ const response=await worker.fetch(request("/internal/render-jobs/job-1/heartbeat","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-B"}),env);
+ assert.equal(response.status,403);
+});
 test("AI transcription endpoint requires an authenticated CSA account",async()=>{
  const {default:worker}=await loadWorker();const {env}=mockEnv();
  const response=await worker.fetch(request("/v1/studio/ai/transcribe","POST"),env);
