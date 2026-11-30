@@ -41,7 +41,8 @@ test("claim atomically returns one queued job to an authenticated runner",async(
  const response=await worker.fetch(request("/internal/render-jobs/claim","POST",{Authorization:"Bearer "+"x".repeat(48),"X-Render-Worker":"runner-A"}),env);
  const data=await response.json();
  assert.equal(response.status,200);assert.equal(data.job.id,"job-1");assert.equal(data.job.worker,"runner-A");
- assert.match(calls[1].sql,/UPDATE studio_render_jobs SET status='processing'/);\n assert.match(calls[1].sql,/attempt_count=attempt_count\\+1/);
+ assert.match(calls[1].sql,/UPDATE studio_render_jobs SET status='processing'/);
+ assert.match(calls[1].sql,/attempt_count=attempt_count\+1/);
 });
 test("a runner cannot report progress for another worker's job",async()=>{
  const {default:worker}=await loadWorker();
