@@ -367,6 +367,14 @@ async function loadClientProjects(){
      b.onclick=async()=>{const r=await fetch(API+"/v1/files/"+file.id,{headers:{authorization:"Bearer "+token}});if(!r.ok){alert("Download failed");return;}const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=file.original_filename;a.click();URL.revokeObjectURL(url);};
      c.append(b);
     }
+    for(const file of (dls.legacy_final_files||[])){
+     const row=document.createElement("section");row.className="panel";
+     const title=document.createElement("h4");title.textContent="Verified final video";
+     const detail=document.createElement("p");detail.className="muted";detail.textContent=file.original_filename+" · "+(Number(file.size_bytes||0)/1024/1024).toFixed(1)+" MB";
+     const b=document.createElement("button");b.className="btn outline";b.type="button";b.textContent="Download verified final video";
+     b.onclick=async()=>{b.disabled=true;try{const r=await fetch(API+"/v1/files/"+file.id,{headers:{authorization:"Bearer "+token}});if(!r.ok)throw Error("Download failed");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=file.original_filename||"final-video";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){alert(e.message);}finally{b.disabled=false;}};
+     row.append(title,detail,b);c.append(row);
+    }
     const policy=dls.revision_policy||{included:Number(p.revisions_included||0),used:0,remaining:0,can_request:false};
     const review=document.createElement("section");review.className="panel";
     const reviewTitle=document.createElement("h4");reviewTitle.textContent="Video review & included revisions";
