@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: csa-studio-render-image-staging
+  cancel-in-progress: true
+
 jobs:
   build-and-prepare:
     runs-on: ubuntu-latest
