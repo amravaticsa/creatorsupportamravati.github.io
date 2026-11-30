@@ -85,6 +85,18 @@ jobs:
             cat /tmp/csa-isolated-client.json
             exit 1
           fi
+          delivery_status="$(curl --silent --show-error --max-time 20 -o /tmp/csa-isolated-delivery.json -w '%{http_code}' "$API_BASE/v1/client/projects/00000000-0000-0000-0000-000000000000/deliverables")"
+          if [ "$delivery_status" != "401" ]; then
+            echo "::error::Isolated final-deliverables endpoint must require a client session; received HTTP $delivery_status."
+            cat /tmp/csa-isolated-delivery.json
+            exit 1
+          fi
+          cors_status="$(curl --silent --show-error --max-time 20 -o /tmp/csa-isolated-cors.txt -D /tmp/csa-isolated-cors-headers.txt -w '%{http_code}' -X OPTIONS "$API_BASE/v1/client/projects" -H 'Origin: https://smoke-check.csa-global-staging.pages.dev' -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization,content-type')"
+          if [ "$cors_status" != "204" ] || ! grep -qi '^access-control-allow-origin: https://smoke-check.csa-global-staging.pages.dev' /tmp/csa-isolated-cors-headers.txt; then
+            echo "::error::Isolated API CORS preflight did not allow the staging Pages origin (HTTP $cors_status)."
+            cat /tmp/csa-isolated-cors-headers.txt
+            exit 1
+          fi
           curl --fail --silent --show-error --max-time 20 "$API_BASE/v1/config" -o /tmp/csa-isolated-config.json
           node -e '
             const data = require("/tmp/csa-isolated-config.json");
