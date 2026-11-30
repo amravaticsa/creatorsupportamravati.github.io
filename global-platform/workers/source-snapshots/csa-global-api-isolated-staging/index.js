@@ -1050,20 +1050,26 @@ async function handle(req,env){
   const r=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
   return out({ok:true,files:r.results||[]});
  }
- const deliver=p.match(/^\/v1\/client\/projects\/([\w-]+)\/deliverables$/);
- if(m==="GET"&&p.match(/^\/v1\/client\/projects\/([\w-]+)\/revision-requests$/)){
-  const match=p.match(/^\/v1\/client\/projects\/([\w-]+)\/revision-requests$/),a=await user(req,env,["client"]),project=await env.DB.prepare("SELECT id,status,revisions_included FROM projects WHERE id=? AND client_id=?").bind(match[1],a.id).first();
-  if(!project)return bad("Project not found.",404);
-  const r=await env.DB.prepare("SELECT id,assignment_id,submission_id,request_number,notes,status,created_at,resolved_at FROM client_revision_requests WHERE project_id=? AND client_id=? ORDER BY request_number DESC LIMIT 50").bind(project.id,a.id).all();
-  return out({ok:true,revision_requests:r.results||[]});
- }
+ const deliver=p.match(/^\\/v1\\/client\\/projects\\/([\\w-]+)\\/deliverables$/);
  if(m==="GET"&&deliver){
-  const a=await user(req,env,["client"]),project=await env.DB.prepare("SELECT id FROM projects WHERE id=? AND client_id=?").bind(deliver[1],a.id).first();
+  const a=await user(req,env,["client"]),project=await env.DB.prepare("SELECT id,status,revisions_included FROM projects WHERE id=? AND client_id=?").bind(deliver[1],a.id).first();
   if(!project)return bad("Project not found.",404);
+  if(env.LEGACY_VIDEO_DB&&env.LEGACY_VIDEO_BUCKET){
+   const claim=await env.DB.prepare("SELECT legacy_order_id,legacy_order_code FROM legacy_video_order_claims WHERE project_id=? AND client_id=?").bind(project.id,a.id).first();
+   if(claim){
+    const finals=await env.LEGACY_VIDEO_DB.prepare("SELECT f.object_key,f.original_filename,f.content_type,f.file_size_bytes,f.created_at FROM video_editing_files f JOIN video_editing_orders o ON o.id=f.order_id WHERE f.order_id=? AND f.file_role='final' AND f.upload_state='complete' AND f.review_status='approved' AND o.is_draft=0 AND o.order_status='Final delivery'").bind(claim.legacy_order_id).all();
+    for(const f of finals.results||[]){
+     const object=await env.LEGACY_VIDEO_BUCKET.head(f.object_key);
+     if(!object||Number(object.size)!==Number(f.file_size_bytes)||object.customMetadata?.orderCode!==claim.legacy_order_code||object.customMetadata?.role!=="final")continue;
+     await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope,created_at) SELECT ?,?,?,?,?,?,?,'client_and_admin',? WHERE EXISTS(SELECT 1 FROM legacy_video_order_claims WHERE project_id=? AND legacy_order_id=? AND client_id=?) AND NOT EXISTS(SELECT 1 FROM project_files WHERE r2_object_key=?)").bind(uid("file"),project.id,a.id,"legacyvideo/"+f.object_key,f.original_filename,f.content_type||"application/octet-stream",Number(f.file_size_bytes||0),f.created_at||new Date().toISOString(),project.id,claim.legacy_order_id,a.id,"legacyvideo/"+f.object_key).run();
+    }
+   }
+  }
   const r=await env.DB.prepare("SELECT s.id,s.version_number,s.original_filename,s.mime_type,s.size_bytes,s.submitted_at FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE x.project_id=? AND s.qc_status='approved' ORDER BY s.submitted_at DESC").bind(project.id).all();
+  const legacyFiles=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at AS submitted_at FROM project_files WHERE project_id=? AND access_scope='client_and_admin' AND r2_object_key LIKE 'legacyvideo/%' ORDER BY created_at DESC").bind(project.id).all();
   const history=await env.DB.prepare("SELECT id,request_number,submission_id,notes,status,created_at,resolved_at FROM client_revision_requests WHERE project_id=? AND client_id=? ORDER BY request_number DESC LIMIT 50").bind(project.id,a.id).all();
-   const used=(history.results||[]).length,included=Number(project.revisions_included||0),remaining=Math.max(0,included-used),open=(history.results||[]).some(x=>x.status==="open"||x.status==="in_progress");
-   return out({ok:true,deliverables:r.results||[],revision_requests:history.results||[],revision_policy:{included,used,remaining,can_request:project.status==="client_review"&&remaining>0&&!open&&(r.results||[]).length>0}});
+  const used=(history.results||[]).length,included=Number(project.revisions_included||0),remaining=Math.max(0,included-used),open=(history.results||[]).some(x=>x.status==="open"||x.status==="in_progress");
+  return out({ok:true,deliverables:r.results||[],legacy_final_files:legacyFiles.results||[],revision_requests:history.results||[],revision_policy:{included,used,remaining,can_request:project.status==="client_review"&&remaining>0&&!open&&(r.results||[]).length>0}});
  }
  const clientReview=p.match(/^\/v1\/client\/projects\/([\w-]+)\/(review|approve|revisions)$/);
  if(m==="POST"&&clientReview){
