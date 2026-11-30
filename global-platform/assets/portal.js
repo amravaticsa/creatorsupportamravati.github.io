@@ -9,7 +9,7 @@ $("logout").onclick=()=>{sessionStorage.removeItem("csa_global_token");sessionSt
 async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers,...options.headers}});const d=await r.json();if(r.status===401){$("account-status").textContent="Session expired. Please sign in again.";sessionStorage.clear();setTimeout(()=>location.href=LOGIN_PAGE,1200);}if(!r.ok)throw Error(d.error?.message||"Request failed");return d;}
 async function multipartUpload(file,details,onProgress=()=>{},resumeUploadId=null,onStatus=()=>{},forceNew=false){
  const report=state=>{try{onStatus(state);}catch{}};
- const identity=[details.purpose,details.project_id||details.assignment_id||"",file.name,file.size,file.lastModified].join("|");
+ const identity=[API,user?.id||user?.email||"unknown-user",details.purpose,details.project_id||details.assignment_id||"",file.name,file.size,file.lastModified].join("|");
  const resumeKey="csa_multipart_"+btoa(unescape(encodeURIComponent(identity))).replace(/[^a-zA-Z0-9]/g,"").slice(0,100);
  let start=null;
  if(forceNew)localStorage.removeItem(resumeKey);
