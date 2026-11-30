@@ -19,41 +19,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check optional Containers deployment token
-        id: token_check
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Add CLOUDFLARE_API_TOKEN with Containers: Edit permission to build and prepare the staging image."
-          fi
-
       - name: Create short-lived Cloudflare registry credentials
-        if: steps.token_check.outputs.configured == 'true'
         id: registry
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
           CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
+          if [ -z "$CLOUDFLARE_CONTAINER_API_TOKEN" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add CLOUDFLARE_CONTAINER_API_TOKEN with Containers: Edit permission to build and prepare the staging image."
+            exit 0
+          fi
           response=$(curl -sS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/registries/registry.cloudflare.com/credentials" \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"permissions":["push","pull"],"expiration_minutes":30}')
-          if ! jq -e '.success == true' <<<"$response" >/dev/null; then jq -c '.errors // .' <<<"$response"; exit 1; fi
+          if ! jq -e '.success == true' <<<"$response" >/dev/null; then
+            error=$(jq -r '.errors[0].message // "Cloudflare Containers permission is missing"' <<<"$response")
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Container image build skipped: $error. Use a dedicated token with Containers: Edit."
+            exit 0
+          fi
           username=$(jq -r '.result.username // empty' <<<"$response")
           password=$(jq -r '.result.password // empty' <<<"$response")
           test -n "$username" && test -n "$password"
           echo "::add-mask::$password"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "username=$username" >> "$GITHUB_OUTPUT"
           echo "password=$password" >> "$GITHUB_OUTPUT"
 
       - name: Login to Cloudflare managed container registry
-        if: steps.token_check.outputs.configured == 'true'
+        if: steps.registry.outputs.configured == 'true'
         env:
           REGISTRY_USERNAME: ${{ steps.registry.outputs.username }}
           REGISTRY_PASSWORD: ${{ steps.registry.outputs.password }}
@@ -62,7 +59,7 @@ jobs:
           echo "$REGISTRY_PASSWORD" | docker login registry.cloudflare.com --username "$REGISTRY_USERNAME" --password-stdin
 
       - name: Build and push digest-pinned runner image
-        if: steps.token_check.outputs.configured == 'true'
+        if: steps.registry.outputs.configured == 'true'
         id: image
         env:
           CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
@@ -77,9 +74,9 @@ jobs:
           echo "Pushed runner image with digest $digest"
 
       - name: Prepare image for Cloudflare Containers
-        if: steps.token_check.outputs.configured == 'true'
+        if: steps.registry.outputs.configured == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
           CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
           IMAGE_REF: ${{ steps.image.outputs.image_ref }}
         run: |
@@ -88,7 +85,7 @@ jobs:
           ready=false
           for attempt in $(seq 1 12); do
             response=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/image-preparations" \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
               -H "Content-Type: application/json" --data "$body")
             status=$(jq -r '.result.status // empty' <<<"$response")
             echo "Container image preparation status: ${status:-unknown} (attempt $attempt/12)"
@@ -102,16 +99,16 @@ jobs:
           test "$ready" = true
 
       - name: Create zero-instance staging render application
-        if: steps.token_check.outputs.configured == 'true'
+        if: steps.registry.outputs.configured == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
           CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
           IMAGE_REF: ${{ steps.image.outputs.image_ref }}
         run: |
           set -euo pipefail
           app_name="csa-studio-ffmpeg-render-staging"
           existing=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/applications?name=$app_name" \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN")
           existing_id=$(jq -r '.result[0].id // empty' <<<"$existing")
           if [ -n "$existing_id" ]; then
             echo "Staging render application already exists: $existing_id (not changing its runtime or instance count)"
@@ -138,7 +135,7 @@ jobs:
               observability:{logs:{enabled:true}}
             }')
           result=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/applications" \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
             -H "Content-Type: application/json" --data "$body")
           jq -e '.success == true and (.result.id | length > 0)' <<<"$result" >/dev/null
           app_id=$(jq -r '.result.id' <<<"$result")
