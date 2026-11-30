@@ -1,17 +1,17 @@
 # CSA Studio render runner contract
 
-This worker implements a durable D1-backed render queue. It does **not** execute FFmpeg inside Cloudflare Workers. A separate FFmpeg-capable runner must poll the authenticated internal API.
+This Worker implements a durable D1-backed render queue. FFmpeg runs in a private Cloudflare Container managed by the `CsaStudioRenderContainer` Durable Object; it does **not** execute FFmpeg inside the Workers isolate. When an authenticated render job is queued, the Worker starts the named `single-render-worker` Durable Object instance. The Container receives the isolated API URL and `RENDER_RUNNER_TOKEN`, then polls the authenticated internal API.
 
-## Staging configuration
+## Isolated staging deployment
 
-Set a high-entropy secret (at least 32 characters) on the isolated Worker only:
+- Worker: `csa-studio-api-isolated-staging`
+- Durable Object Container application: `csa-studio-render-do-staging`
+- Container class: `CsaStudioRenderContainer`
+- Named image: `base`, digest `sha256:300730e126dadb7a453d922ba9a341162826162f042103e7ba2c524dbf93b93b`
+- D1: `csa-global-platform-isolated-staging`
+- R2: `csa-video-editing-isolated-staging`
 
-```sh
-cd studio/api
-npx wrangler secret put RENDER_RUNNER_TOKEN
-```
-
-Do not put this token in Pages, browser JavaScript, Git, or client storage. Configure the same value in the private runner's secret manager. The staging Worker needs the additive migration `0002_render_orchestration.sql` applied to `csa-global-platform-isolated-staging`.
+The isolated Worker has a high-entropy `RENDER_RUNNER_TOKEN` secret. Do not put this token in Pages, browser JavaScript, Git, or client storage. The Container receives it only through the Durable Object startup environment. The staging Worker needs the additive migration `0002_render_orchestration.sql` applied to the isolated D1 database. The Container starts on demand; zero active instances while no render is queued is expected.
 
 ## Runner protocol
 
@@ -24,7 +24,9 @@ All requests use `Authorization: Bearer <secret>`. The claim request also sends 
 5. Finalize using `POST /internal/render-jobs/{jobId}/complete`. The API registers the output as private project media and marks the job completed.
 6. On error, call `POST /internal/render-jobs/{jobId}/fail` with `{"code":"...","message":"..."}`.
 
-The runner must use a real FFmpeg build, enforce per-job CPU/memory/time limits, validate media codecs and dimensions, clean temporary files, and never log bearer tokens. Claim leases/retries and resumable range input are not yet implemented; a runner crash can leave a job in processing and requires operator recovery. Do not expose this queue publicly.
+The Container image uses a real FFmpeg build and runs as an unprivileged `csa-render` user. It must enforce per-job CPU/memory/time limits, validate media codecs and dimensions, clean temporary files, and never log bearer tokens. Claim leases/retries and resumable range input are not yet implemented; a runner crash can leave a job in processing and requires operator recovery. Do not expose this queue publicly.
+
+The latest isolated staging image passed the FFmpeg integration tests and Cloudflare image preparation, and Worker version 17 is deployed at 100% staging traffic. This confirms deployment/configuration, not an end-to-end authenticated render: no verified MP4 output has yet been produced. End-to-end acceptance still requires a real approved editor account, an owned project with uploaded media, and a successful render job.
 
 ## Client API
 
