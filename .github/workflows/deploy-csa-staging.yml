@@ -193,7 +193,7 @@ jobs:
         run: |
           set -euo pipefail
           base="https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev"
-          origin="$CSA_STAGING_DEPLOY_URL"
+          origin="https://csa-global-staging.pages.dev"
           status="$(curl --silent --show-error --max-time 30 -D /tmp/csa-upload-cors.headers -o /tmp/csa-upload-cors.body -w '%{http_code}' -X OPTIONS "$base/v1/uploads/multipart" -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type')"
           if [ "$status" != "204" ]; then
             echo "::error::Isolated multipart API preflight must return 204; received $status"
