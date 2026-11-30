@@ -7,6 +7,7 @@ on:
       - feature/csa-studio-professional-core
     paths:
       - "studio/render-worker/**"
+      - "studio/api/**"
       - ".github/workflows/test-csa-studio-render-worker.yml"
   pull_request:
     branches:
@@ -30,6 +31,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check API and Durable Object syntax
+        run: |
+          node --check studio/api/worker.js
+          node --check studio/api/render-container.js
       - name: Check Python syntax
         run: python -m py_compile studio/render-worker/render_worker.py
       - name: Run render worker tests
