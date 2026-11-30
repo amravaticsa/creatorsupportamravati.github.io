@@ -15,7 +15,7 @@
     }
   }
   function clean(value) {
-    return String(value || '').trim().replace(/\\s+/g, ' ').slice(0, 120);
+    return String(value || '').trim().split(' ').filter(Boolean).join(' ').slice(0, 120);
   }
   document.addEventListener('click', function (event) {
     var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
