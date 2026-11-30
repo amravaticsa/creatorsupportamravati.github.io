@@ -36,7 +36,7 @@ class RenderWorkerTests(unittest.TestCase):
         }
         command,duration=WORKER.build_render_command(state,"4k",{"cloud-1":media_file},{"cloud-1":{"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}},HERE/"out.mp4")
         joined=" ".join(command)
-        self.assertEqual(duration,3)
+        self.assertEqual(duration,4)
         self.assertIn("color=c=black:s=3840x2160",joined)
         self.assertIn("[0:v]",joined)
         self.assertIn("[1:v]",joined)
