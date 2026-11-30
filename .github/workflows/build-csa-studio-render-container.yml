@@ -26,10 +26,11 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
-          response=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/registries/registry.cloudflare.com/credentials" \
+          response=$(curl -sS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/registries/registry.cloudflare.com/credentials" \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"permissions":["push","pull"],"expiration_minutes":30}')
+          if ! jq -e '.success == true' <<<"$response" >/dev/null; then jq -c '.errors // .' <<<"$response"; exit 1; fi
           username=$(jq -r '.result.username // empty' <<<"$response")
           password=$(jq -r '.result.password // empty' <<<"$response")
           test -n "$username" && test -n "$password"
