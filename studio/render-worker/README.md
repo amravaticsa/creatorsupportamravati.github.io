@@ -20,3 +20,8 @@ Build and push this Dockerfile to the Cloudflare-managed container registry, pin
 - Authenticated media downloads and private R2 output upload through the API's existing internal runner endpoints.
 
 Advanced effects/keyframe interpolation, GPU acceleration, and autoscaling are not included in this first iteration. Browser-based local export remains independently available.
+
+
+## One-time GitHub secret
+
+The build workflow needs a dedicated repository Actions secret named \`CLOUDFLARE_CONTAINER_API_TOKEN\`. Create a Cloudflare API token scoped to this account with **Containers: Edit** permission, then add it under GitHub repository Settings → Secrets and variables → Actions. Do not paste the token into chat or commit it. The workflow creates short-lived registry credentials, pushes a digest-pinned image, prepares it, and creates the staging application with **zero running instances**. It does not start paid render compute.
