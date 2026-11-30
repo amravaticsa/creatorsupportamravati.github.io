@@ -71,7 +71,7 @@ def upload_output(job_id:str,output:Path)->None:
     finally: conn.close()
 
 def ffprobe(path:Path)->dict:
-    proc=subprocess.run(["ffprobe","-v","error","-show_streams","-of","json",str(path)],check=True,capture_output=True,text=True,timeout=60)
+    proc=subprocess.run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(path)],check=True,capture_output=True,text=True,timeout=60)
     return json.loads(proc.stdout or "{}")
 
 def ff_escape(value:str)->str:
