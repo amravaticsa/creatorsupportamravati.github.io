@@ -39,8 +39,3 @@ class_name = "CsaStudioRenderContainer"
 [exports.CsaStudioRenderContainer]
 type = "durable-object"
 storage = "sqlite"
-
-# Register the isolated staging render Durable Object class.
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["CsaStudioRenderContainer"]
