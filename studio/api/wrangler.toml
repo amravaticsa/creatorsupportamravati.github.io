@@ -7,7 +7,7 @@ workers_dev = true
 AUTH_AUDIENCE = "1067509901113-ham5pq96vv7jr6ilekjah7rshs7s4m47.apps.googleusercontent.com"
 AUTH_ISSUER = "https://accounts.google.com"
 AUTH_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
-ALLOWED_ORIGINS = "https://csa-global-staging.pages.dev,https://fd4c1b24.csa-global-staging.pages.dev,tauri://localhost,http://tauri.localhost,https://tauri.localhost"
+ALLOWED_ORIGINS = "https://csa-global-staging.pages.dev,https://fd4c1b24.csa-global-staging.pages.dev,https://csa-studio-professional.csa-global-staging.pages.dev,tauri://localhost,http://tauri.localhost,https://tauri.localhost"
 ENVIRONMENT = "staging"
 # The render runner is external; configure RENDER_RUNNER_TOKEN with wrangler secret put.
 
