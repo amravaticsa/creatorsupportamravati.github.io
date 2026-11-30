@@ -1,0 +1,24 @@
+name: Validate CSA Super Admin dashboard source
+on:
+  push:
+    paths:
+      - 'cloudflare-workers/superadmin-staging/admin-app.js'
+      - 'tests/superadmin-dashboard-contract.test.cjs'
+      - '.github/workflows/validate-csa-superadmin-dashboard.yml'
+  pull_request:
+    paths:
+      - 'cloudflare-workers/superadmin-staging/admin-app.js'
+      - 'tests/superadmin-dashboard-contract.test.cjs'
+      - '.github/workflows/validate-csa-superadmin-dashboard.yml'
+jobs:
+  syntax-and-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: node --check cloudflare-workers/superadmin-staging/admin-app.js
+      - name: Check dashboard data-source contract
+        run: node --test tests/superadmin-dashboard-contract.test.cjs
