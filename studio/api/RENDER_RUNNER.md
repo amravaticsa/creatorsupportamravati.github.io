@@ -11,7 +11,7 @@ This Worker implements a durable D1-backed render queue. FFmpeg runs in a privat
 - D1: `csa-global-platform-isolated-staging`
 - R2: `csa-video-editing-isolated-staging`
 
-The isolated Worker has a high-entropy `RENDER_RUNNER_TOKEN` secret. Do not put this token in Pages, browser JavaScript, Git, or client storage. The Container receives it only through the Durable Object startup environment. The staging Worker needs the additive migration `0002_render_orchestration.sql` applied to the isolated D1 database. The Container starts on demand; zero active instances while no render is queued is expected.
+The isolated Worker has a high-entropy `RENDER_RUNNER_TOKEN` secret. Do not put this token in Pages, browser JavaScript, Git, or client storage. The Container receives it only through the Durable Object startup environment. The staging Worker needs additive migrations `0002_render_orchestration.sql` and `0003_render_lease_recovery.sql` applied to the isolated D1 database. The Container starts on demand; zero active instances while no render is queued is expected.
 
 ## Runner protocol
 
@@ -24,9 +24,9 @@ All requests use `Authorization: Bearer <secret>`. The claim request also sends 
 5. Finalize using `POST /internal/render-jobs/{jobId}/complete`. The API registers the output as private project media and marks the job completed.
 6. On error, call `POST /internal/render-jobs/{jobId}/fail` with `{"code":"...","message":"..."}`.
 
-The Container image uses a real FFmpeg build and runs as an unprivileged `csa-render` user. It must enforce per-job CPU/memory/time limits, validate media codecs and dimensions, clean temporary files, and never log bearer tokens. Claim leases/retries and resumable range input are not yet implemented; a runner crash can leave a job in processing and requires operator recovery. Do not expose this queue publicly.
+The Container image uses a real FFmpeg build and runs as an unprivileged `csa-render` user. It must enforce per-job CPU/memory/time limits, validate media codecs and dimensions, clean temporary files, and never log bearer tokens. The D1 queue now uses a three-minute processing lease. The runner refreshes `updated_at` on each authenticated heartbeat; a later claim can reclaim a stale job and increment `attempt_count`. After three attempts, a stale job is marked failed with `RENDER_LEASE_EXHAUSTED`. This is bounded crash recovery, not resumable FFmpeg checkpointing: a reclaimed job restarts from its beginning. Resumable/range input remains outstanding. Do not expose this queue publicly.
 
-The latest isolated staging image passed the FFmpeg integration tests and Cloudflare image preparation, and Worker version 17 is deployed at 100% staging traffic. This confirms deployment/configuration, not an end-to-end authenticated render: no verified MP4 output has yet been produced. End-to-end acceptance still requires a real approved editor account, an owned project with uploaded media, and a successful render job.
+The latest isolated staging image passed the FFmpeg integration tests and Cloudflare image preparation, and Worker version 17 is the currently deployed baseline; the lease-recovery update is pending isolated Worker deployment after CI. This confirms deployment/configuration, not an end-to-end authenticated render: no verified MP4 output has yet been produced. End-to-end acceptance still requires a real approved editor account, an owned project with uploaded media, and a successful render job.
 
 ## Client API
 
