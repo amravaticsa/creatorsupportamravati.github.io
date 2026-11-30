@@ -4,12 +4,13 @@ on:
   push:
     branches:
       - feature/csa-studio-ffmpeg-render-runner
+      - feature/csa-studio-professional-core
     paths:
       - "studio/render-worker/**"
       - ".github/workflows/test-csa-studio-render-worker.yml"
   pull_request:
     branches:
-      - feature/csa-studio-professional-core
+      - main
     paths:
       - "studio/render-worker/**"
       - ".github/workflows/test-csa-studio-render-worker.yml"
