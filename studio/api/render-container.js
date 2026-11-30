@@ -34,7 +34,7 @@ export class CsaStudioRenderContainer extends DurableObject {
       if (token.length < 32) {
         return Response.json({ ok: false, error: "Render runner secret is not configured." }, { status: 503 });
       }
-      container.start({
+      await container.start({
         image: "registry.cloudflare.com/9a6f6dbd52dcdcf349fb011ad8783773/csa-studio-render-worker:staging@sha256:525c1f34c5ee84ad56eeb3b6258830b1e182c958e202c3e6b7aa88c1c941250a",
         instance: "standard-2",
         enableInternet: true,
