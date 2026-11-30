@@ -26,6 +26,7 @@ bucket_name = "csa-video-editing-isolated-staging"
 # New DO-managed runner. The legacy scheduler-backed app remains untouched.
 [[containers]]
 class_name = "CsaStudioRenderContainer"
+name = "csa-studio-render-do-staging"
 scheduling_policy = "durable_object"
 
 [containers.images.base]
