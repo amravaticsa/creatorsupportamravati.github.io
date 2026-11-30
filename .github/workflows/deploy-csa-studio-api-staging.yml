@@ -28,6 +28,9 @@ jobs:
           node --check studio/api/render-container.js
       - name: Run render runner security tests
         run: node --test tests/csa-studio-render-runner.test.cjs
+
+      - name: Run CSA Studio editor session auth regression tests
+        run: node --test tests/csa-studio-editor-session-auth.test.cjs
       - name: Validate FFmpeg runner Python syntax
         run: python -m py_compile studio/render-worker/render_worker.py
       - name: Confirm render migration files exist
