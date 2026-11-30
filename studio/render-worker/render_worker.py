@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CSA Studio private FFmpeg render worker."""
 from __future__ import annotations
-import http.client, json, logging, os, shutil, signal, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request
+import http.client, json, logging, os, shutil, signal, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -211,11 +211,21 @@ def main()->None:
         try:
             response=request_json("/internal/render-jobs/claim","POST",{},timeout=30); job=response.get("job")
             if not job: time.sleep(POLL_SECONDS); continue
+            heartbeat_stop=threading.Event()
+            def keep_container_alive()->None:
+                while not heartbeat_stop.wait(30):
+                    try: request_json(f"/internal/render-jobs/{urllib.parse.quote(str(job['id']))}/heartbeat","POST",{},timeout=20)
+                    except Exception as exc: log.warning("Render container heartbeat failed: %s",exc)
+            heartbeat_thread=threading.Thread(target=keep_container_alive,name="render-heartbeat",daemon=True)
+            heartbeat_thread.start()
             try: render_job(job)
             except Exception as exc:
                 log.exception("Render job %s failed",job.get("id"))
                 try: request_json(f"/internal/render-jobs/{urllib.parse.quote(str(job['id']))}/fail","POST",{"code":"FFMPEG_RENDER_FAILED","message":str(exc)[:500]},timeout=30)
                 except Exception: log.exception("Could not mark render job %s failed",job.get("id"))
+            finally:
+                heartbeat_stop.set()
+                heartbeat_thread.join(timeout=2)
         except Exception:
             log.exception("Render worker polling error"); time.sleep(POLL_SECONDS)
     log.info("CSA Studio FFmpeg worker stopped")
