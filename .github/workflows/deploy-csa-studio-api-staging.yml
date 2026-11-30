@@ -36,10 +36,3 @@ jobs:
       - name: Confirm render migration files exist
         run: |
           test -s studio/migrations/0002_render_orchestration.sql
-
-      - name: Deploy isolated CSA Studio API to staging
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: "9a6f6dbd52dcdcf349fb011ad8783773"
-          command: deploy --config studio/api/wrangler.toml
