@@ -134,7 +134,7 @@ jobs:
 
       - name: Verify isolated frontend cannot fall back to regular API config
         env:
-          PAGES_BASE: https://csa-global-staging.pages.dev
+          PAGES_BASE: https://9ae272de.csa-global-staging.pages.dev
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/login-isolated.html" -o /tmp/csa-login-isolated.html
