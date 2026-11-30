@@ -44,5 +44,25 @@ class RenderWorkerTests(unittest.TestCase):
         self.assertIn("amix=inputs=2",joined)
         self.assertIn("libx264",joined)
 
+    def test_speed_change_trims_source_duration_before_time_scaling(self):
+        media_file=HERE/"sample.mp4"
+        state={
+            "aspectRatio":"16:9","frameRate":30,
+            "tracks":[{"id":"v1","type":"video","muted":False}],
+            "media":[{"id":"m1","cloudMediaId":"cloud-1","type":"video/mp4","name":"sample.mp4"}],
+            "clips":[{"id":"clip-fast","mediaId":"m1","trackId":"v1","timelineStart":0,
+                      "sourceIn":0,"sourceOut":4,"speed":2,"volume":1,"opacity":1}]
+        }
+        command,duration=WORKER.build_render_command(
+            state,"1080p",{"cloud-1":media_file},
+            {"cloud-1":{"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}},
+            HERE/"out.mp4")
+        graph=command[command.index("-filter_complex")+1]
+        self.assertEqual(duration,2)
+        self.assertIn("trim=start=0.000000:duration=4.000000",graph)
+        self.assertIn("atrim=start=0.000000:duration=4.000000",graph)
+        self.assertIn("setpts=(PTS-STARTPTS)/2.000000",graph)
+        self.assertIn("atempo=2.000000",graph)
+
 if __name__=="__main__":
     unittest.main()
