@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="t d">
+<title id="t">जब अपनी पुरानी पहचान से आगे बढ़ने का वक्त आए</title><desc id="d">एक व्यक्ति पुराने परिचित रास्ते से खुले सुनहरे क्षितिज की ओर बढ़ता हुआ, विकास और नए चरण का प्रतीक।</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#142f3c"/><stop offset="1" stop-color="#32666a"/></linearGradient><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f5dda9"/><stop offset="1" stop-color="#d99a62"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#bg)"/><circle cx="900" cy="220" r="132" fill="url(#sun)" opacity=".95"/>
+<path d="M0 495 Q180 420 390 485 T800 460 T1200 480 V675 H0Z" fill="#1a414b"/>
+<path d="M0 570 Q250 500 480 555 T900 525 T1200 555 V675 H0Z" fill="#102c36"/>
+<path d="M490 675 Q610 560 760 475 Q850 420 1010 420 Q900 520 860 675Z" fill="#d8b47a" opacity=".86"/>
+<g fill="#091f28"><circle cx="365" cy="440" r="34"/><path d="M320 510q45-50 90 0l25 165H295z"/></g>
+<path d="M365 560L365 620" stroke="#f2d8a3" stroke-width="5" stroke-linecap="round"/>
+<g fill="#f6e8cf" opacity=".8"><circle cx="120" cy="160" r="3"/><circle cx="510" cy="110" r="2"/><circle cx="700" cy="165" r="3"/></g>
+<text x="72" y="105" fill="#e8c995" font-family="Arial,sans-serif" font-size="25" letter-spacing="5">CREATOR SUPPORT AMRAVATI</text>
+<text x="72" y="245" fill="#fff" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="52" font-weight="700">अपनी पुरानी</text>
+<text x="72" y="315" fill="#fff" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="52" font-weight="700">पहचान से आगे...</text>
+<text x="75" y="380" fill="#e8d9c0" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="27">नए स्तर की ओर एक स्थिर कदम</text>
+<path d="M75 425h310" stroke="#e4b978" stroke-width="4" stroke-linecap="round"/>
+</svg>
