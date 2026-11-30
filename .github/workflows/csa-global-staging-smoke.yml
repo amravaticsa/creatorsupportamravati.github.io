@@ -137,11 +137,11 @@ jobs:
           PAGES_BASE: https://9ae272de.csa-global-staging.pages.dev
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/login-isolated.html" -o /tmp/csa-login-isolated.html
-          curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/portal-isolated.html" -o /tmp/csa-portal-isolated.html
-          curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/api-config-isolated.js" -o /tmp/csa-api-config-isolated.js
-          curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/auth.js" -o /tmp/csa-auth.js
-          curl --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/portal.js" -o /tmp/csa-portal.js
+          curl --location --fail --silent --show-error --max-time 20 "$PAGES_BASE/login-isolated.html" -o /tmp/csa-login-isolated.html
+          curl --location --fail --silent --show-error --max-time 20 "$PAGES_BASE/portal-isolated.html" -o /tmp/csa-portal-isolated.html
+          curl --location --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/api-config-isolated.js" -o /tmp/csa-api-config-isolated.js
+          curl --location --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/auth.js" -o /tmp/csa-auth.js
+          curl --location --fail --silent --show-error --max-time 20 "$PAGES_BASE/assets/portal.js" -o /tmp/csa-portal.js
           node <<'NODE'
           const fs = require("node:fs");
           const login = fs.readFileSync("/tmp/csa-login-isolated.html", "utf8");
@@ -150,8 +150,6 @@ jobs:
           const auth = fs.readFileSync("/tmp/csa-auth.js", "utf8");
           const portalJs = fs.readFileSync("/tmp/csa-portal.js", "utf8");
           const assert = (condition, message) => { if (!condition) { console.error("FAIL:", message); process.exitCode = 1; } };
-          console.log("Isolated login HTML preview:", login.slice(0, 900));
-          console.log("Isolated portal HTML preview:", portal.slice(0, 700));
           assert(config.includes("https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev"), "isolated config must target isolated staging Worker");
           assert(!config.includes("activeBaseUrl: \"https://csa-global-api-staging.creatorsupportamravati.workers.dev\""), "isolated config must not activate regular staging API");
           const loginConfig = login.search(/<script\s+src=["']assets\/api-config-isolated\.js["']/i);
