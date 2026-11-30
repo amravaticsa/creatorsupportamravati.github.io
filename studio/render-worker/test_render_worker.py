@@ -1,0 +1,48 @@
+import importlib.util
+import math
+import pathlib
+import unittest
+
+HERE=pathlib.Path(__file__).resolve().parent
+SPEC=importlib.util.spec_from_file_location("csa_render_worker",HERE/"render_worker.py")
+WORKER=importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(WORKER)
+
+class RenderWorkerTests(unittest.TestCase):
+    def test_output_presets(self):
+        self.assertEqual(WORKER.dimensions("4k","16:9"),(3840,2160))
+        self.assertEqual(WORKER.dimensions("4k","9:16"),(2160,3840))
+        self.assertEqual(WORKER.dimensions("1080p","1:1"),(1080,1080))
+        self.assertEqual(WORKER.dimensions("vertical","16:9"),(1080,1920))
+        self.assertEqual(WORKER.dimensions("square","9:16"),(1080,1080))
+
+    def test_audio_tempo_chain_preserves_requested_rate(self):
+        for speed in (0.1,0.25,0.5,1,1.5,2,4,8):
+            factors=[float(x.split("=")[1]) for x in WORKER.atempo_chain(speed).split(",")]
+            self.assertAlmostEqual(math.prod(factors),speed,places=5)
+            self.assertTrue(all(0.5<=x<=2 for x in factors))
+
+    def test_reused_media_gets_separate_inputs_and_four_k_output(self):
+        media_file=HERE/"sample.mp4"
+        state={
+            "aspectRatio":"16:9","frameRate":30,
+            "tracks":[{"id":"v1","type":"video","muted":False},{"id":"t1","type":"text","muted":False}],
+            "media":[{"id":"m1","cloudMediaId":"cloud-1","type":"video/mp4","name":"sample.mp4"},{"id":"title","type":"text","name":"Title"}],
+            "clips":[
+                {"id":"clip-a","mediaId":"m1","trackId":"v1","timelineStart":0,"sourceIn":0,"sourceOut":2,"speed":1,"volume":1,"opacity":1},
+                {"id":"clip-b","mediaId":"m1","trackId":"v1","timelineStart":2,"sourceIn":1,"sourceOut":3,"speed":1,"volume":1,"opacity":0.8},
+                {"id":"title-1","mediaId":"title","trackId":"t1","timelineStart":0.5,"sourceIn":0,"sourceOut":1.5,"speed":1,"titleText":"CSA Studio"}
+            ]
+        }
+        command,duration=WORKER.build_render_command(state,"4k",{"cloud-1":media_file},{"cloud-1":{"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}},HERE/"out.mp4")
+        joined=" ".join(command)
+        self.assertEqual(duration,3)
+        self.assertIn("color=c=black:s=3840x2160",joined)
+        self.assertIn("[0:v]",joined)
+        self.assertIn("[1:v]",joined)
+        self.assertIn("drawtext=",joined)
+        self.assertIn("amix=inputs=2",joined)
+        self.assertIn("libx264",joined)
+
+if __name__=="__main__":
+    unittest.main()
