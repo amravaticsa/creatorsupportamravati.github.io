@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="t d">
+<title id="t">जब रास्ता दिखने लगे, तब खुद को भटकने से कैसे बचाएं?</title><desc id="d">कई दिशाओं के बीच एक स्पष्ट रास्ता चुनता व्यक्ति, फोकस और प्राथमिकता का प्रतीक।</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102d3a"/><stop offset="1" stop-color="#285e62"/></linearGradient><linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4d49a"/><stop offset="1" stop-color="#d9975d"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#bg)"/><circle cx="900" cy="220" r="125" fill="url(#glow)" opacity=".95"/>
+<path d="M0 520 Q230 420 430 500 T820 470 T1200 490 V675 H0Z" fill="#183e49"/>
+<path d="M0 590 Q260 500 500 560 T900 535 T1200 560 V675 H0Z" fill="#0d2933"/>
+<path d="M550 675 Q680 555 820 470 Q900 420 1000 420 Q910 510 865 675Z" fill="#d9b77d" opacity=".85"/>
+<g fill="none" stroke="#d9b77d" stroke-width="5" opacity=".6"><path d="M720 590 Q600 480 490 430"/><path d="M735 575 Q860 455 1030 400"/></g>
+<g fill="#081f28"><circle cx="350" cy="465" r="34"/><path d="M304 535q46-50 92 0l22 140H282z"/></g>
+<text x="72" y="105" fill="#e8c995" font-family="Arial,sans-serif" font-size="25" letter-spacing="5">CREATOR SUPPORT AMRAVATI</text>
+<text x="72" y="245" fill="#fff" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="54" font-weight="700">जब रास्ता</text>
+<text x="72" y="315" fill="#fff" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="54" font-weight="700">दिखने लगे...</text>
+<text x="75" y="380" fill="#e8d9c0" font-family="Noto Sans Devanagari,Arial,sans-serif" font-size="28">अपनी दिशा और फोकस कैसे बचाएं?</text>
+<path d="M75 425h310" stroke="#e4b978" stroke-width="4" stroke-linecap="round"/>
+</svg>
