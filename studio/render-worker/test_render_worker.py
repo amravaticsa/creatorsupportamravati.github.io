@@ -44,6 +44,36 @@ class RenderWorkerTests(unittest.TestCase):
         self.assertIn("amix=inputs=2",joined)
         self.assertIn("libx264",joined)
 
+    def test_ffmpeg_end_to_end_renders_a_real_mp4(self):
+        import json
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix="csa-render-test-") as tmp:
+            root=pathlib.Path(tmp)
+            source=root/"source.mp4"
+            output=root/"rendered.mp4"
+            subprocess.run([
+                "ffmpeg","-hide_banner","-loglevel","error","-y",
+                "-f","lavfi","-i","testsrc2=size=320x240:rate=24:duration=2",
+                "-f","lavfi","-i","sine=frequency=440:sample_rate=44100:duration=2",
+                "-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest",str(source)
+            ],check=True,capture_output=True)
+            probe=WORKER.ffprobe(source)
+            state={
+                "aspectRatio":"16:9","frameRate":24,
+                "tracks":[{"id":"v1","type":"video","muted":False}],
+                "media":[{"id":"m1","cloudMediaId":"cloud-1","type":"video/mp4","name":"source.mp4"}],
+                "clips":[{"id":"clip-1","mediaId":"m1","trackId":"v1","timelineStart":0,
+                          "sourceIn":0,"sourceOut":2,"speed":1,"volume":1,"opacity":1}]
+            }
+            command,duration=WORKER.build_render_command(
+                state,"1080p",{"cloud-1":source},{"cloud-1":probe},output)
+            subprocess.run(["ffmpeg"]+command,check=True,capture_output=True,timeout=120)
+            rendered=WORKER.ffprobe(output)
+            video=next(s for s in rendered["streams"] if s.get("codec_type")=="video")
+            self.assertEqual((video["width"],video["height"]),(1920,1080))
+            self.assertGreater(output.stat().st_size,1000)
+            self.assertAlmostEqual(float(rendered["format"]["duration"]),duration,delta=0.25)
+
     def test_speed_change_trims_source_duration_before_time_scaling(self):
         media_file=HERE/"sample.mp4"
         state={
