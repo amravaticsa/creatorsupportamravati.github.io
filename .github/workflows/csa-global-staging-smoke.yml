@@ -152,10 +152,14 @@ jobs:
           const assert = (condition, message) => { if (!condition) { console.error("FAIL:", message); process.exitCode = 1; } };
           assert(config.includes("https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev"), "isolated config must target isolated staging Worker");
           assert(!config.includes("activeBaseUrl: \"https://csa-global-api-staging.creatorsupportamravati.workers.dev\""), "isolated config must not activate regular staging API");
-          assert(login.indexOf('src="assets/api-config-isolated.js"') >= 0 && login.indexOf('src="assets/api-config-isolated.js"') < login.indexOf('src="assets/auth.js"'), "isolated login must load isolated config before auth.js");
-          assert(login.includes('sessionStorage.setItem("csa_global_return_to","/portal-isolated.html")'), "isolated login must return to isolated portal after sign-in");
+          const loginConfig = login.search(/<script\\s+src=["']assets\\/api-config-isolated\\.js["']/i);
+          const loginAuth = login.search(/<script\\s+src=["']assets\\/auth\\.js["']/i);
+          assert(loginConfig >= 0 && loginAuth > loginConfig, "isolated login must load isolated config before auth.js");
+          assert(/sessionStorage\\.setItem\\(["']csa_global_return_to["'],\\s*["']\\/portal-isolated\\.html["']\\)/.test(login), "isolated login must return to isolated portal after sign-in");
           assert(!login.includes('src="assets/api-config.js"'), "isolated login must not load regular API config");
-          assert(portal.indexOf('src="assets/api-config-isolated.js"') >= 0 && portal.indexOf('src="assets/api-config-isolated.js"') < portal.indexOf('src="assets/portal.js"'), "isolated portal must load isolated config before portal.js");
+          const portalConfig = portal.search(/<script\\s+src=["']assets\\/api-config-isolated\\.js["']/i);
+          const portalScript = portal.search(/<script\\s+src=["']assets\\/portal\\.js["']/i);
+          assert(portalConfig >= 0 && portalScript > portalConfig, "isolated portal must load isolated config before portal.js");
           assert(!portal.includes('src="assets/api-config.js"'), "isolated portal must not load regular API config");
           assert(auth.includes('returnTo&&returnTo.startsWith("/")&&!returnTo.startsWith("//")?returnTo:"portal.html"'), "auth redirect must validate return path");
           assert(portalJs.includes('location.pathname.endsWith("-isolated.html")?"login-isolated.html":"login.html"'), "isolated portal session redirects must return to isolated login");
