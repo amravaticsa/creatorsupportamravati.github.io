@@ -138,7 +138,7 @@ def build_render_command(edit_state:dict,preset:str,media_files:dict[str,Path],m
             scale=min(3.0,max(0.1,float(clip.get("scale",1) or 1))); opacity=min(1.0,max(0.0,float(clip.get("opacity",1) or 0)))
             rotation=float(clip.get("rotation",0) or 0); pos_x=float(clip.get("positionX",0) or 0)*width/1920; pos_y=float(clip.get("positionY",0) or 0)*height/1080
             fade_in=min(duration,max(0.0,float(clip.get("transitionIn",0) or 0))); fade_out=min(duration,max(0.0,float(clip.get("transitionOut",0) or 0)))
-            chain=f"[{idx}:v]trim=start={source_in:.6f}:duration={duration:.6f},setpts=(PTS-STARTPTS)/{speed:.6f},scale={width}:{height}:force_original_aspect_ratio=decrease,scale=iw*{scale:.6f}:ih*{scale:.6f},format=rgba,colorchannelmixer=aa={opacity:.6f}"
+            chain=f"[{idx}:v]trim=start={source_in:.6f}:duration={source_out-source_in:.6f},setpts=(PTS-STARTPTS)/{speed:.6f},scale={width}:{height}:force_original_aspect_ratio=decrease,scale=iw*{scale:.6f}:ih*{scale:.6f},format=rgba,colorchannelmixer=aa={opacity:.6f}"
             if abs(rotation)>0.01: chain+=f",rotate={rotation:.6f}*PI/180:ow=rotw(iw):oh=roth(ih):c=none"
             if fade_in>0: chain+=f",fade=t=in:st=0:d={fade_in:.6f}:alpha=1"
             if fade_out>0: chain+=f",fade=t=out:st={max(0.0,duration-fade_out):.6f}:d={fade_out:.6f}:alpha=1"
@@ -150,7 +150,7 @@ def build_render_command(edit_state:dict,preset:str,media_files:dict[str,Path],m
         if has_audio and not track_muted and (track_type=="audio" or is_video):
             volume=min(2.0,max(0.0,float(clip.get("volume",1) or 0)))
             fade_in=min(duration,max(0.0,float(clip.get("transitionIn",0) or 0))); fade_out=min(duration,max(0.0,float(clip.get("transitionOut",0) or 0)))
-            chain=f"[{idx}:a]atrim=start={source_in:.6f}:duration={duration:.6f},asetpts=PTS-STARTPTS,{atempo_chain(speed)},volume={volume:.6f}"
+            chain=f"[{idx}:a]atrim=start={source_in:.6f}:duration={source_out-source_in:.6f},asetpts=PTS-STARTPTS,{atempo_chain(speed)},volume={volume:.6f}"
             if fade_in>0: chain+=f",afade=t=in:st=0:d={fade_in:.6f}"
             if fade_out>0: chain+=f",afade=t=out:st={max(0.0,duration-fade_out):.6f}:d={fade_out:.6f}"
             delay=max(0,int(start*1000)); chain+=f",adelay={delay}|{delay}[aud{len(audio_chains)}]"; audio_chains.append(chain)
