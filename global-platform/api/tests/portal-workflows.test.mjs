@@ -249,3 +249,9 @@ test("Admin dashboard automatically loads the private editor KYC review queue", 
   assert.ok(api.includes('await user(req,env,["admin"])'));
   assert.ok(api.includes('if(status==="rejected"&&!note)return bad("A rejection reason is required.")'));
 });
+
+test("Resumable upload browser state is isolated by API environment and signed-in account", () => {
+  assert.match(portal, /const identity=\[API,user\?\.id\|\|user\?\.email\|\|"unknown-user",details\.purpose/);
+  assert.match(portal, /const resumeKey="csa_multipart_"/);
+  assert.match(portal, /localStorage\.setItem\(resumeKey,start\.upload_id\)/);
+});
