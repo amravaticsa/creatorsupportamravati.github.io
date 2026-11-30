@@ -12,7 +12,7 @@ test("client deliverables are owner-scoped and include a server-derived revision
   for (const required of ['user(req,env,["client"])','client_id=?',"s.qc_status='approved'","revision_policy","revisions_included"]) {
     assert.ok(route.includes(required), "missing client deliverable guard: " + required);
   }
-  for (const required of ["f.file_role='final'","f.upload_state='complete'","f.review_status='approved'","o.is_draft=0","o.order_status='Final delivery'","customMetadata?.orderCode","customMetadata?.role!==\\"final\\"","legacy_final_files","NOT EXISTS(SELECT 1 FROM project_files WHERE r2_object_key=?)","WHERE EXISTS(SELECT 1 FROM legacy_video_order_claims"]) {
+  for (const required of ["f.file_role='final'","f.upload_state='complete'","f.review_status='approved'","o.is_draft=0","o.order_status='Final delivery'","customMetadata?.orderCode",'customMetadata?.role!=="final"',"legacy_final_files","NOT EXISTS(SELECT 1 FROM project_files WHERE r2_object_key=?)","WHERE EXISTS(SELECT 1 FROM legacy_video_order_claims"]) {
     assert.ok(route.includes(required), "missing legacy final-delivery safety gate: " + required);
   }
   assert.ok(api.includes('file.r2_object_key.startsWith("legacyvideo/")'));
