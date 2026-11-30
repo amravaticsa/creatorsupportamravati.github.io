@@ -1050,7 +1050,7 @@ async function handle(req,env){
   const r=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
   return out({ok:true,files:r.results||[]});
  }
- const deliver=p.match(/^\\/v1\\/client\\/projects\\/([\\w-]+)\\/deliverables$/);
+ const deliver=p.match(/^\/v1\/client\/projects\/([\w-]+)\/deliverables$/);
  if(m==="GET"&&deliver){
   const a=await user(req,env,["client"]),project=await env.DB.prepare("SELECT id,status,revisions_included FROM projects WHERE id=? AND client_id=?").bind(deliver[1],a.id).first();
   if(!project)return bad("Project not found.",404);
