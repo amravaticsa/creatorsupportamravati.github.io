@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../../portal.html", import.meta.url), "utf8");
 const portal = readFileSync(new URL("../../assets/portal.js", import.meta.url), "utf8");
+const auth = readFileSync(new URL("../../assets/auth.js", import.meta.url), "utf8");
 
 test("Client portal exposes notification preferences and refund request history", () => {
   for (const id of ["client-notification-preferences", "client-notifications", "client-refund-form", "client-refunds", "client-refund-message"]) {
@@ -254,4 +255,14 @@ test("Resumable upload browser state is isolated by API environment and signed-i
   assert.match(portal, /const identity=\[API,user\?\.id\|\|user\?\.email\|\|"unknown-user",details\.purpose/);
   assert.match(portal, /const resumeKey="csa_multipart_"/);
   assert.match(portal, /localStorage\.setItem\(resumeKey,start\.upload_id\)/);
+});
+
+
+test("CSA session expiry and failed password changes preserve unrelated tab session storage", () => {
+  for (const source of [portal, auth]) {
+    assert.match(source, /clearCsaSession=\(\)=>\{sessionStorage\.removeItem\("csa_global_token"\);sessionStorage\.removeItem\("csa_global_user"\);\}/);
+    assert.doesNotMatch(source, /sessionStorage\.clear\(\)/);
+  }
+  assert.match(portal, /if\(r\.status===401\)[^}]*clearCsaSession\(\)/);
+  assert.match(auth, /must_change_password[\s\S]*?clearCsaSession\(\)/);
 });
