@@ -117,3 +117,22 @@ test("isolated Worker revalidates project/editor authorization in the final meta
   assert.match(route, /multipart_assignment_state_changed/);
   assert.match(route, /WHERE id=\? AND status='completing'/);
 });
+
+
+test("isolated Worker serializes multipart part uploads against completion and abort", () => {
+  const start = api.indexOf("if(m===\"PUT\"&&multipartPart)");
+  const end = api.indexOf("if(m===\"POST\"&&multipartAction)", start);
+  const route = api.slice(start, end);
+  assert.match(route, /SET active_parts=active_parts\+1 WHERE id=\? AND uploaded_by=\? AND status='open' AND expires_at>\?/);
+  assert.match(route, /finally\{[\s\S]*?active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END/);
+  const actionStart = end;
+  const actionEnd = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', actionStart);
+  const actions = api.slice(actionStart, actionEnd);
+  assert.match(actions, /status='completing' WHERE id=\? AND status='open' AND active_parts=0/);
+  assert.match(actions, /status='aborted' WHERE id=\? AND status='open' AND active_parts=0/);
+});
+
+test("isolated Worker claims expired multipart sessions before storage abort", () => {
+  assert.match(api, /SET status='aborted' WHERE id=\? AND status='open' AND expires_at<=\?/);
+  assert.match(api, /multipart_cleanup_abort_failed/);
+});
