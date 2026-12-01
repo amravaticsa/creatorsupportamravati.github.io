@@ -81,3 +81,19 @@ test("Assigned editors only see project-file metadata explicitly shared with edi
   assert.match(route, /a\.role==="editor"[\s\S]*?access_scope='assigned_editor'/);
   assert.match(route, /:await env\.DB\.prepare\("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=\? ORDER BY created_at ASC"\)/);
 });
+
+
+test("Direct project uploads clean orphaned R2 objects when metadata insertion fails", () => {
+  const start = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")');
+  const end = api.indexOf("const projectFiles=p.match", start);
+  const route = api.slice(start, end);
+  assert.match(route, /INSERT INTO project_files[\s\S]*?catch\(error\)[\s\S]*?SELECT id FROM project_files WHERE id=\?[\s\S]*?MEDIA\.delete\(key\)/);
+});
+
+test("Direct editor submissions reconcile uncertain D1 batch outcomes before cleaning stored media", () => {
+  const start = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/assignments/")');
+  const end = api.indexOf('if(m==="GET"&&p==="/v1/admin/submissions/pending")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /catch\(error\)[\s\S]*?SELECT id FROM work_submissions WHERE id=\?[\s\S]*?if\(!persisted\)[\s\S]*?MEDIA\.delete\(key\)/);
+  assert.match(route, /submission_already_in_review/);
+});
