@@ -942,14 +942,18 @@ async function handle(req,env){
   if(!Number.isInteger(partNumber)||partNumber<1||partNumber>session.expected_parts)return bad("Invalid part number.");
   const expected=Math.min(session.part_size_bytes,session.total_size_bytes-(partNumber-1)*session.part_size_bytes);
   const declared=Number(req.headers.get("content-length")||0);if(declared&&declared!==expected)return bad("Part Content-Length does not match the expected chunk size.",400,"part_size_mismatch");
-  const data=await req.arrayBuffer(),actual=data.byteLength;
-  if(actual!==expected)return bad("Uploaded part byte count does not match the expected size.",actual>expected?413:400,"part_size_mismatch");
-  const digest=await crypto.subtle.digest("SHA-256",data),partSha256=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
-  let uploaded;
-  try{uploaded=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).uploadPart(partNumber,data);}
-  catch(e){throw e;}
-  await env.DB.prepare("INSERT INTO multipart_upload_parts(session_id,part_number,etag,size_bytes,sha256) VALUES(?,?,?,?,?) ON CONFLICT(session_id,part_number) DO UPDATE SET etag=excluded.etag,size_bytes=excluded.size_bytes,sha256=excluded.sha256,uploaded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(id,partNumber,uploaded.etag,actual,partSha256).run();
-  return out({ok:true,upload_id:id,part_number:partNumber,size_bytes:actual,etag:uploaded.etag});
+  const reserved=await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?").bind(id,a.id,new Date().toISOString()).run();
+  if(Number(reserved.meta?.changes||0)!==1)return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
+  try{
+   const data=await req.arrayBuffer(),actual=data.byteLength;
+   if(actual!==expected)return bad("Uploaded part byte count does not match the expected size.",actual>expected?413:400,"part_size_mismatch");
+   const digest=await crypto.subtle.digest("SHA-256",data),partSha256=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+   const uploaded=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).uploadPart(partNumber,data);
+   await env.DB.prepare("INSERT INTO multipart_upload_parts(session_id,part_number,etag,size_bytes,sha256) VALUES(?,?,?,?,?) ON CONFLICT(session_id,part_number) DO UPDATE SET etag=excluded.etag,size_bytes=excluded.size_bytes,sha256=excluded.sha256,uploaded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(id,partNumber,uploaded.etag,actual,partSha256).run();
+   return out({ok:true,upload_id:id,part_number:partNumber,size_bytes:actual,etag:uploaded.etag});
+  }finally{
+   await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=?").bind(id).run();
+  }
  }
  if(m==="POST"&&multipartAction){
   if(!env.MEDIA)return bad("Private media storage is not configured.",503);
@@ -959,8 +963,11 @@ async function handle(req,env){
   if(session.uploaded_by!==a.id)return bad("This upload session belongs to another account.",403);
   if(action==="abort"){
    if(session.status!=="open")return bad("Only an open upload can be aborted.",409);
-   await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();
-   await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open'").bind(id).run();
+   if(Number(session.active_parts||0)>0)return bad("File parts are still uploading. Wait before aborting this upload.",409,"multipart_parts_in_progress");
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+   if(Number(claimed.meta?.changes||0)!==1)return bad("Upload is busy or no longer open.",409,"multipart_abort_conflict");
+   try{await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();}
+   catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=? AND status='aborted'").bind(id).run();return bad("Storage abort could not be confirmed. Contact CSA before retrying.",502,"multipart_abort_unknown");}
    await log(env,a.id,"multipart_upload_aborted","multipart_upload",id,{});
    return out({ok:true,status:"aborted"});
   }
@@ -981,8 +988,9 @@ async function handle(req,env){
   const parts=rows.results||[];
   if(parts.length!==session.expected_parts||parts.some((x,i)=>Number(x.part_number)!==i+1))return bad("Some upload parts are missing. Upload all parts before completing.",409,"parts_incomplete");
   if(parts.reduce((n,x)=>n+Number(x.size_bytes),0)!==session.total_size_bytes)return bad("Uploaded part sizes do not match the original file size.",400,"total_size_mismatch");
-  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open'").bind(id).run();
-  if(!claimed.meta?.changes)return bad("Upload completion is already in progress or finished.",409);
+  if(Number(session.active_parts||0)>0)return bad("Some file parts are still uploading. Wait for them to finish before completing.",409,"multipart_parts_in_progress");
+  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+  if(!claimed.meta?.changes)return bad("Upload completion is already in progress or file parts are still uploading.",409,"multipart_completion_conflict");
   let object;
   try{object=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).complete(parts.map(x=>({partNumber:Number(x.part_number),etag:x.etag})));}
   catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=?").bind(id).run();return bad("Storage completion outcome is uncertain. Contact CSA before retrying this upload.",502,"multipart_completion_unknown");}
@@ -2000,9 +2008,15 @@ async function cleanupExpiredMultipartUploads(env){
  let aborted=0,failed=0;
  for(const session of rows.results||[]){
   try{
-   await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();
-   const result=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open'").bind(session.id).run();
-   if(result.meta?.changes)aborted++;
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND expires_at<=?").bind(session.id,now).run();
+   if(Number(claimed.meta?.changes||0)!==1)continue;
+   try{
+    await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();
+    aborted++;
+   }catch(storageError){
+    await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=? AND status='aborted'").bind(session.id).run();
+    throw storageError;
+   }
   }catch(error){
    failed++;
    console.warn(JSON.stringify({event:"multipart_cleanup_abort_failed",session_id:session.id,error:String(error?.message||error)}));
