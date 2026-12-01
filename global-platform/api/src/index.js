@@ -1211,7 +1211,9 @@ if(m==="GET"&&p==="/v1/config"){const payment=razorpayRuntime(env);return out({o
   let allowed=a.role==="admin"||a.role==="staff"||a.id===project.client_id;
   if(a.role==="editor"){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(project.id,a.id).first();allowed=!!assignment;}
   if(!allowed)return bad("You cannot view files for this project.",403);
-  const r=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
+  const r=a.role==="editor"
+   ?await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? AND access_scope='assigned_editor' ORDER BY created_at ASC").bind(project.id).all()
+   :await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
   return out({ok:true,files:r.results||[]});
  }
  if(m==="GET"&&p.startsWith("/v1/client/projects/")&&p.endsWith("/deliverables")){
