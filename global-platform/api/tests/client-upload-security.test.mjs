@@ -60,3 +60,14 @@ test("Browser resumes only matching file content, retries transient part failure
   assert.match(portal, /Upload session is saved; select the same file again to resume/);
   assert.match(portal, /localStorage\.removeItem\(resumeKey\)/);
 });
+
+ 
+test("File downloads require current project ownership or assignment; uploader identity alone never grants access", () => {
+  const start = api.indexOf("const fileMatch=p.match");
+  const end = api.indexOf("// Tender, editor bidding", start);
+  const route = api.slice(start, end);
+  assert.doesNotMatch(route, /a\.id===file\.uploaded_by/);
+  assert.match(route, /if\(a\.role===\"client\"\)allowed=a\.id===file\.client_id/);
+  assert.match(route, /allowed=!!assignment&&\(file\.kind===\"submission\"\?file\.editor_id===a\.id:file\.access_scope===\"assigned_editor\"\)/);
+  assert.match(route, /file\.qc_status===\"approved\"/);
+});
