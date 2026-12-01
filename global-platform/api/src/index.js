@@ -1385,8 +1385,12 @@ if(m==="GET"&&p==="/v1/config"){const payment=razorpayRuntime(env);return out({o
   if(!file)file=await env.DB.prepare("SELECT s.id,a.project_id,s.submitted_by AS uploaded_by,s.r2_object_key,s.original_filename,s.mime_type,s.size_bytes,'admin_only' AS access_scope,p.client_id,'submission' AS kind,s.qc_status,a.editor_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id WHERE s.id=?").bind(fileMatch[1]).first();
   if(!file)return bad("File not found.",404);
   if(a.role==="admin"&&!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);
-  let allowed=a.role==="admin"||a.role==="staff"||a.id===file.client_id||a.id===file.uploaded_by;
-  if(a.role==="editor"&&!allowed){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();allowed=!!assignment&&file.access_scope==="assigned_editor";}
+  let allowed=a.role==="admin"||a.role==="staff";
+  if(a.role==="client")allowed=a.id===file.client_id;
+  if(a.role==="editor"){
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();
+   allowed=!!assignment&&(file.kind==="submission"?file.editor_id===a.id:file.access_scope==="assigned_editor");
+  }
   if(a.role==="client"&&file.kind==="submission")allowed=allowed&&file.qc_status==="approved";
   if(!allowed)return bad("You do not have permission to access this file.",403);
   const legacyObject=file.r2_object_key.startsWith("legacyvideo/");
