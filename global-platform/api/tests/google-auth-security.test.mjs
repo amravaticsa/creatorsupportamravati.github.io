@@ -49,7 +49,7 @@ test("Editor Google registration does not create an Editor Panel bearer session"
 test("Client Google login stores a session only after successful API verification", () => {
   assert.match(auth, /if\(!r\.ok\|\|!data\.ok\)/);
   assert.match(auth, /sessionStorage\.setItem\("csa_global_token",response\.credential\)/);
-  assert.match(auth, /location\.href="portal\.html"/);
+  assert.match(auth, /const fallback=location\.pathname\.endsWith\("-isolated\.html"\)\?"portal-isolated\.html":"portal\.html"/);
   assert.match(login, /accounts\.google\.com\/gsi\/client/);
   assert.match(login, /id="google-button"/);
 });
