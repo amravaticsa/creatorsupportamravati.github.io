@@ -35,3 +35,8 @@ assert.match(notificationRefunds, /whatsapp_enabled INTEGER NOT NULL DEFAULT 0/,
   "WhatsApp must remain opt-in by default");
 
 console.log("Validated " + names.length + " ordered migrations and critical 0023–0025 schema invariants.");
+
+
+const multipartConcurrency = [...sql.entries()].find(([name]) => name.startsWith("0040_"))?.[1] ?? "";
+assert.match(multipartConcurrency, /ALTER TABLE multipart_upload_sessions ADD COLUMN active_parts INTEGER NOT NULL DEFAULT 0 CHECK \\(active_parts >= 0\\)/,
+  "0040 must add a non-negative active multipart part counter");
