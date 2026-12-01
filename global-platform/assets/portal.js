@@ -1,12 +1,12 @@
 (()=>{"use strict";
 const API=(window.CSA_GLOBAL_API_CONFIG&&window.CSA_GLOBAL_API_CONFIG.activeBaseUrl)||"https://csa-global-api-staging.creatorsupportamravati.workers.dev",token=sessionStorage.getItem("csa_global_token"),user=JSON.parse(sessionStorage.getItem("csa_global_user")||"null");
-const $=id=>document.getElementById(id),LOGIN_PAGE=location.pathname.endsWith("-isolated.html")?"login-isolated.html":"login.html";
+const $=id=>document.getElementById(id),clearCsaSession=()=>{sessionStorage.removeItem("csa_global_token");sessionStorage.removeItem("csa_global_user");},LOGIN_PAGE=location.pathname.endsWith("-isolated.html")?"login-isolated.html":"login.html";
 if(!token||!user){location.href=LOGIN_PAGE;return;}
 const headers={"content-type":"application/json","authorization":"Bearer "+token};
 $("welcome").textContent="Welcome to CSA Global";
 $("account-status").textContent="Signed in as "+user.email+" · "+user.role+" · "+user.status;
 $("logout").onclick=()=>{sessionStorage.removeItem("csa_global_token");sessionStorage.removeItem("csa_global_user");location.href=LOGIN_PAGE;};
-async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers,...options.headers}});const d=await r.json();if(r.status===401){$("account-status").textContent="Session expired. Please sign in again.";sessionStorage.clear();setTimeout(()=>location.href=LOGIN_PAGE,1200);}if(!r.ok)throw Error(d.error?.message||"Request failed");return d;}
+async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers,...options.headers}});const d=await r.json();if(r.status===401){$("account-status").textContent="Session expired. Please sign in again.";clearCsaSession();setTimeout(()=>location.href=LOGIN_PAGE,1200);}if(!r.ok)throw Error(d.error?.message||"Request failed");return d;}
 async function multipartUpload(file,details,onProgress=()=>{},resumeUploadId=null,onStatus=()=>{},forceNew=false){
  const report=state=>{try{onStatus(state);}catch{}};
  const identity=[API,user?.id||user?.email||"unknown-user",details.purpose,details.project_id||details.assignment_id||"",file.name,file.size,file.lastModified].join("|");
