@@ -71,3 +71,13 @@ test("File downloads require current project ownership or assignment; uploader i
   assert.match(route, /allowed=!!assignment&&\(file\.kind===\"submission\"\?file\.editor_id===a\.id:file\.access_scope===\"assigned_editor\"\)/);
   assert.match(route, /file\.qc_status===\"approved\"/);
 });
+
+
+test("Assigned editors only see project-file metadata explicitly shared with editors", () => {
+  const start = api.indexOf("const projectFiles=p.match");
+  const end = api.indexOf('if(m==="GET"&&p.startsWith("/v1/client/projects/")', start);
+  assert.ok(start >= 0 && end > start, "Project file listing route must exist");
+  const route = api.slice(start, end);
+  assert.match(route, /a\.role==="editor"[\s\S]*?access_scope='assigned_editor'/);
+  assert.match(route, /:await env\.DB\.prepare\("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=\? ORDER BY created_at ASC"\)/);
+});
