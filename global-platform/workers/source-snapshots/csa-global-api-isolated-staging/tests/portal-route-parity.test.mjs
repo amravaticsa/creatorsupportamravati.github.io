@@ -97,3 +97,23 @@ test("isolated Global API contains every legacy public route/method", () => {
   const missing = [...legacyRoutes].filter(route => !isolatedRoutes.has(route)).sort();
   assert.deepEqual(missing, [], "isolated API is missing legacy public routes");
 });
+
+
+test("isolated Worker verifies completed R2 object size before metadata finalization", () => {
+  const start = api.indexOf("let object;", api.indexOf("Resumable R2 multipart uploads"));
+  const end = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /storedObject=await env\.MEDIA\.head\(session\.r2_object_key\)/);
+  assert.match(route, /Number\(storedObject\.size\)!==Number\(session\.total_size_bytes\)/);
+  assert.match(route, /multipart_storage_verification_unknown/);
+});
+
+test("isolated Worker revalidates project/editor authorization in the final metadata write", () => {
+  const start = api.indexOf("let object;", api.indexOf("Resumable R2 multipart uploads"));
+  const end = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /INSERT INTO project_files[\s\S]*?FROM projects p WHERE p\.id=\? AND \(\(\?='client' AND p\.client_id=\?\) OR \(\?='editor' AND EXISTS/);
+  assert.match(route, /INSERT INTO work_submissions[\s\S]*?COALESCE\(\(SELECT MAX\(s\.version_number\)\+1 FROM work_submissions s WHERE s\.assignment_id=x\.id\),1\)[\s\S]*?FROM assignments x WHERE x\.id=\? AND x\.editor_id=\? AND x\.status IN \('active','revision'\)/);
+  assert.match(route, /multipart_assignment_state_changed/);
+  assert.match(route, /WHERE id=\? AND status='completing'/);
+});
