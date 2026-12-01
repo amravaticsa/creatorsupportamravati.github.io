@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const API=(window.CSA_GLOBAL_API_CONFIG&&window.CSA_GLOBAL_API_CONFIG.activeBaseUrl)||"https://csa-global-api-staging.creatorsupportamravati.workers.dev";
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id),clearCsaSession=()=>{sessionStorage.removeItem("csa_global_token");sessionStorage.removeItem("csa_global_user");};
 const role=$("role"),status=$("status"),editor=$("editor-fields"),client=$("client-fields");
 role.addEventListener("change",()=>{const isEditor=role.value==="editor";editor.hidden=!isEditor;client.hidden=isEditor;});
 let nonce="",clientId="";
@@ -73,9 +73,9 @@ async function editorPasswordLogin(){
   sessionStorage.setItem("csa_global_token",d.token);sessionStorage.setItem("csa_global_user",JSON.stringify(d.user));
   if(d.user.must_change_password){
    const next=prompt("First login: naya password set karein (minimum 12 characters).");
-   if(!next||next.length<12){status.textContent="Password update zaroori hai. Dobara login karke try karein.";sessionStorage.clear();return;}
+   if(!next||next.length<12){status.textContent="Password update zaroori hai. Dobara login karke try karein.";clearCsaSession();return;}
    const cr=await fetch(API+"/v1/editor/password/change",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+d.token},body:JSON.stringify({new_password:next})}),cd=await cr.json();
-   if(!cr.ok||!cd.ok){status.textContent=cd.error?.message||"Password update nahi hua.";sessionStorage.clear();return;}
+   if(!cr.ok||!cd.ok){status.textContent=cd.error?.message||"Password update nahi hua.";clearCsaSession();return;}
    d.user.must_change_password=false;sessionStorage.setItem("csa_global_user",JSON.stringify(d.user));
   }
   const returnTo=sessionStorage.getItem("csa_global_return_to");sessionStorage.removeItem("csa_global_return_to");location.href=returnTo&&returnTo.startsWith("/")&&!returnTo.startsWith("//")?returnTo:"portal.html";
