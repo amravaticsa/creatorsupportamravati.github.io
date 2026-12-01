@@ -1200,7 +1200,14 @@ if(m==="GET"&&p==="/v1/config"){const payment=razorpayRuntime(env);return out({o
    await env.MEDIA.delete(key);
    return bad("Uploaded byte count does not match Content-Length. Please retry the upload.",400,"content_length_mismatch");
   }
-  await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) VALUES(?,?,?,?,?,?,?,'assigned_editor')").bind(fileId,projectId,a.id,key,name,mime,actualSize).run();
+  try{
+   await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) VALUES(?,?,?,?,?,?,?,'assigned_editor')").bind(fileId,projectId,a.id,key,name,mime,actualSize).run();
+  }catch(error){
+   const persisted=await env.DB.prepare("SELECT id FROM project_files WHERE id=?").bind(fileId).first().catch(()=>null);
+   if(!persisted)await env.MEDIA.delete(key).catch(()=>{});
+   if(persisted)return out({ok:true,file_id:fileId,filename:name,size_bytes:actualSize,status:"stored_privately"},201);
+   throw error;
+  }
   await log(env,a.id,"project_file_uploaded","project_file",fileId,{project_id:projectId,size_bytes:size,mime_type:mime});
   return out({ok:true,file_id:fileId,filename:name,size_bytes:size,status:"stored_privately"},201);
  }
@@ -1285,11 +1292,21 @@ if(m==="GET"&&p==="/v1/config"){const payment=razorpayRuntime(env);return out({o
   const rawName=txt(req.headers.get("x-file-name"),180)||"submission.bin",name=rawName.split(/[\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,140)||"submission.bin",submissionId=uid("sub"),key="assignments/"+assignmentId+"/submissions/"+version+"/"+submissionId+"/"+name;
   const saved=await env.MEDIA.put(key,req.body,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});
   if(saved.size>90*1024*1024){await env.MEDIA.delete(key);return bad("Submission exceeds the staging upload size limit.",413);}
-  await env.DB.batch([
-   env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) VALUES(?,?,?,?,?,?,'pending',?,?,?)").bind(submissionId,assignmentId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,saved.size),
-   env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=?").bind(assignmentId),
-   env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(assignment.project_id)
-  ]);
+  try{
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) VALUES(?,?,?,?,?,?,'pending',?,?,?)").bind(submissionId,assignmentId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,saved.size),
+    env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=?").bind(assignmentId),
+    env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(assignment.project_id)
+   ]);
+  }catch(error){
+   const persisted=await env.DB.prepare("SELECT id FROM work_submissions WHERE id=?").bind(submissionId).first().catch(()=>null);
+   if(!persisted){
+    await env.MEDIA.delete(key).catch(()=>{});
+    const latest=await env.DB.prepare("SELECT status FROM assignments WHERE id=? AND editor_id=?").bind(assignmentId,a.id).first().catch(()=>null);
+    if(latest&&latest.status!=="active"&&latest.status!=="revision")return bad("Another submission has already moved this assignment into review. Refresh your assignment history.",409,"submission_already_in_review");
+    throw error;
+   }
+  }
   await log(env,a.id,"work_submission_uploaded","submission",submissionId,{assignment_id:assignmentId,version});
   const client=await env.DB.prepare("SELECT p.client_id,p.public_project_code FROM projects p WHERE p.id=?").bind(assignment.project_id).first();
   if(client)await notifyInApp(env,client.client_id,"work_submitted_for_qc","Updated video submitted · "+client.public_project_code,"Your updated video has been submitted to CSA and is waiting for quality review.",{project_id:assignment.project_id,submission_id:submissionId,version});
