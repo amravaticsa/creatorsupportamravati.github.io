@@ -97,3 +97,16 @@ test("Direct editor submissions reconcile uncertain D1 batch outcomes before cle
   assert.match(route, /catch\(error\)[\s\S]*?SELECT id FROM work_submissions WHERE id=\?[\s\S]*?if\(!persisted\)[\s\S]*?MEDIA\.delete\(key\)/);
   assert.match(route, /submission_already_in_review/);
 });
+
+
+test("Multipart finalization revalidates project ownership or editor assignment in the metadata insert", () => {
+  assert.match(multipart, /INSERT INTO project_files[\s\S]*?FROM projects p WHERE p\.id=\? AND \(\(\?='client' AND p\.client_id=\?\) OR \(\?='editor' AND EXISTS/);
+  assert.match(multipart, /if\(Number\(saved\.meta\?\.changes\|\|0\)!==1\)throw new Error\("multipart_project_access_changed"\)/);
+});
+
+test("Multipart submissions atomically recheck active assignment and allocate the next version in the insert", () => {
+  assert.match(multipart, /INSERT INTO work_submissions[\s\S]*?COALESCE\(\(SELECT MAX\(s\.version_number\)\+1 FROM work_submissions s WHERE s\.assignment_id=x\.id\),1\)[\s\S]*?FROM assignments x WHERE x\.id=\? AND x\.editor_id=\? AND x\.status IN \('active','revision'\)/);
+  assert.match(multipart, /UPDATE assignments SET status='submitted' WHERE id=\? AND editor_id=\? AND status IN \('active','revision'\) AND EXISTS/);
+  assert.match(multipart, /if\(Number\(results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\)throw new Error\("multipart_assignment_state_changed"\)/);
+  assert.match(multipart, /UPDATE multipart_upload_sessions SET status='completed'.*WHERE id=\? AND status='completing'/);
+});
