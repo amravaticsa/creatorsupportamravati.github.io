@@ -110,3 +110,22 @@ test("Multipart submissions atomically recheck active assignment and allocate th
   assert.match(multipart, /if\(Number\(results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\)throw new Error\("multipart_assignment_state_changed"\)/);
   assert.match(multipart, /UPDATE multipart_upload_sessions SET status='completed'.*WHERE id=\? AND status='completing'/);
 });
+
+
+test("Multipart part uploads reserve an active slot and release it after storage and metadata work", () => {
+  assert.match(multipart, /SET active_parts=active_parts\+1 WHERE id=\? AND uploaded_by=\? AND status='open' AND expires_at>\?/);
+  assert.match(multipart, /multipart_not_accepting_parts/);
+  assert.match(multipart, /finally\{[\s\S]*?active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END/);
+});
+
+test("Multipart completion and abort cannot race active part uploads", () => {
+  assert.match(multipart, /status='completing' WHERE id=\? AND status='open' AND active_parts=0/);
+  assert.match(multipart, /multipart_parts_in_progress/);
+  assert.match(multipart, /status='aborted' WHERE id=\? AND status='open' AND active_parts=0/);
+  assert.match(multipart, /multipart_abort_unknown/);
+});
+
+test("Expired multipart cleanup claims the session before aborting storage", () => {
+  assert.match(api, /SET status='aborted' WHERE id=\? AND status='open' AND expires_at<=\?/);
+  assert.match(api, /SET status='unknown' WHERE id=\? AND status='aborted'/);
+});
