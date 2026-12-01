@@ -266,3 +266,9 @@ test("CSA session expiry and failed password changes preserve unrelated tab sess
   assert.match(portal, /if\(r\.status===401\)[^}]*clearCsaSession\(\)/);
   assert.match(auth, /must_change_password[\s\S]*?clearCsaSession\(\)/);
 });
+
+
+test("Google sign-in returns users to the matching isolated or standard portal", () => {
+  assert.match(auth, /const fallback=location\.pathname\.endsWith\("-isolated\.html"\)\?"portal-isolated\.html":"portal\.html"/);
+  assert.match(auth, /returnTo&&returnTo\.startsWith\("\/"\)&&!returnTo\.startsWith\("\/\/"\)\?returnTo:fallback/);
+});
