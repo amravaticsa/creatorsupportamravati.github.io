@@ -986,18 +986,31 @@ async function handle(req,env){
   let object;
   try{object=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).complete(parts.map(x=>({partNumber:Number(x.part_number),etag:x.etag})));}
   catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=?").bind(id).run();return bad("Storage completion outcome is uncertain. Contact CSA before retrying this upload.",502,"multipart_completion_unknown");}
+  let storedObject;
+  try{storedObject=await env.MEDIA.head(session.r2_object_key);}catch(e){
+   await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=?").bind(id).run();
+   return bad("Upload completed but storage verification failed. Contact CSA before retrying.",502,"multipart_storage_verification_unknown");
+  }
+  if(!storedObject||Number(storedObject.size)!==Number(session.total_size_bytes)){
+   await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=?").bind(id).run();
+   return bad("Stored file size could not be verified. Contact CSA before retrying.",502,"multipart_storage_size_mismatch");
+  }
   try{
    if(session.purpose==="project_file"){
-    await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) VALUES(?,?,?,?,?,?,?,'assigned_editor')").bind(uid("file"),session.project_id,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes).run();
+    const fileId=uid("file");
+    const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','submitted','quality_check','revision'))))").bind(fileId,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes,session.project_id,a.role,a.id,a.role,a.id).run();
+    if(Number(saved.meta?.changes||0)!==1)throw new Error("multipart_project_access_changed");
    }else{
-    const last=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS n FROM work_submissions WHERE assignment_id=?").bind(session.assignment_id).first(),version=Number(last.n)+1,submissionId=uid("sub");
-    await env.DB.batch([
-     env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) VALUES(?,?,?,?,?,?,'pending',?,?,?)").bind(submissionId,session.assignment_id,a.id,session.r2_object_key,version,session.notes,session.original_filename,session.mime_type,session.total_size_bytes),
-     env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=?").bind(session.assignment_id),
-     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(session.project_id)
+    const submissionId=uid("sub");
+    const results=await env.DB.batch([
+     env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,x.id,?,?,COALESCE((SELECT MAX(s.version_number)+1 FROM work_submissions s WHERE s.assignment_id=x.id),1),?,'pending',?,?,? FROM assignments x WHERE x.id=? AND x.editor_id=? AND x.status IN ('active','revision')").bind(submissionId,a.id,session.r2_object_key,session.notes,session.original_filename,session.mime_type,session.total_size_bytes,session.assignment_id,a.id),
+     env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(session.assignment_id,a.id,submissionId,session.assignment_id),
+     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id)").bind(session.project_id,submissionId)
     ]);
+    if(Number(results?.[0]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
    }
-   await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completed',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(id).run();
+   const marked=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completed',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='completing'").bind(id).run();
+   if(Number(marked.meta?.changes||0)!==1)throw new Error("multipart_session_state_changed");
   }catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=?").bind(id).run();return bad("File is stored but CSA metadata finalization needs manual reconciliation.",500,"multipart_finalize_unknown");}
   await log(env,a.id,"multipart_upload_completed","multipart_upload",id,{purpose:session.purpose,size_bytes:session.total_size_bytes,etag:object?.etag||null});
   return out({ok:true,status:"completed",purpose:session.purpose,size_bytes:session.total_size_bytes});
