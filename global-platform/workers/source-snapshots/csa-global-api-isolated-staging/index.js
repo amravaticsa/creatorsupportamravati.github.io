@@ -80,6 +80,12 @@ function adminPermissionFor(req){
 function globalAdminCan(u,permission){
  return !!u&&u.role==="admin"&&(GLOBAL_ROLE_PERMISSIONS[u.source_role]||[]).includes(permission);
 }
+async function globalEditorDepartmentAllowed(env,actor,editorId){
+ if(!actor||actor.role!=="admin"||actor.source_role==="super_admin")return true;
+ if(!actor.source_admin_id)return false;
+ const scope=await env.DB.prepare("SELECT 1 AS ok FROM editor_profiles e JOIN global_admin_department_access da ON da.department_id=e.department_id AND da.source_admin_id=? JOIN global_departments d ON d.id=e.department_id AND d.status='active' WHERE e.user_id=? LIMIT 1").bind(actor.source_admin_id,editorId).first();
+ return !!scope;
+}
 
 async function countryFeatureBlock(env,userId,feature){
  const row=await env.DB.prepare("SELECT u.country_code,u.country_verified_at,u.country_verified_by,u.country_evidence_ref,c.commercial_status,c.orders_enabled,c.payment_enabled,c.payout_enabled,(SELECT review_status FROM country_legal_reviews WHERE country_code=u.country_code ORDER BY created_at DESC LIMIT 1) AS legal_review_status FROM users u LEFT JOIN countries c ON c.country_code=u.country_code WHERE u.id=?").bind(userId).first();
@@ -634,8 +640,11 @@ async function handle(req,env){
  }
  if(m==="POST"&&p==="/v1/editor/password/change"){
  const a=await user(req,env,["editor"]),b=await req.json(),password=typeof b.new_password==="string"?b.new_password:"";if(password.length<12||password.length>128)return bad("New password must contain 12 to 128 characters.");
- const salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
- await env.DB.prepare("UPDATE editor_credentials SET password_salt=?,password_hash=?,must_change_password=0,failed_attempts=0,locked_until=NULL WHERE user_id=?").bind(salt64,hash,a.id).run();await log(env,a.id,"editor_password_changed","editor",a.id,{forced_change:true});return out({ok:true,password_changed:true});
+ const auth=req.headers.get("Authorization")||"",bearer=auth.toLowerCase().startsWith("bearer ")?auth.slice(7).trim():"";if(!bearer)return bad("Editor session token is required.",401,"session_required");
+ const sessionHash=await hmacHex("csa-editor-session-v1",bearer),salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const changed=await env.DB.batch([env.DB.prepare("UPDATE editor_credentials SET password_salt=?,password_hash=?,must_change_password=0,failed_attempts=0,locked_until=NULL WHERE user_id=?").bind(salt64,hash,a.id),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND token_hash<>?").bind(a.id,sessionHash)]);
+ if(!changed[0].meta?.changes)return bad("Editor credentials could not be updated. Refresh and retry.",409,"password_change_conflict");
+ const revoked=Number(changed[1].meta?.changes||0);await log(env,a.id,"editor_password_changed","editor",a.id,{forced_change:true,other_sessions_revoked:revoked});return out({ok:true,password_changed:true,other_sessions_revoked:revoked});
  }
  if(m==="POST"&&p==="/v1/auth/editor-logout"){
   const a=await user(req,env,["editor"]),auth=req.headers.get("Authorization")||"",bearer=auth.toLowerCase().startsWith("bearer ")?auth.slice(7).trim():"";
@@ -735,25 +744,28 @@ async function handle(req,env){
  }
  const portfolioPreview=p.match(/^\/v1\/admin\/editor-portfolio-videos\/([\w-]+)\/preview$/);
  if(m==="GET"&&portfolioPreview){
-  const a=await user(req,env,["admin"]),video=await env.DB.prepare("SELECT r2_object_key,mime_type,title FROM editor_portfolio_videos WHERE id=?").bind(portfolioPreview[1]).first();
+  const a=await user(req,env,["admin"]),video=await env.DB.prepare("SELECT r2_object_key,mime_type,title,editor_id FROM editor_portfolio_videos WHERE id=?").bind(portfolioPreview[1]).first();
   if(!video)return bad("Portfolio video not found.",404);
-  const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Portfolio video file is missing from private storage.",404);
-  return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+  if(!await globalEditorDepartmentAllowed(env,a,video.editor_id))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");
+  const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Portfolio video is missing from private storage.",404);
+  await log(env,a.id,"editor_portfolio_video_previewed","editor_portfolio_video",portfolioPreview[1],{mime_type:video.mime_type});
+  return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});
  }
  if(m==="GET"&&p==="/v1/admin/editor-portfolio-videos"){
   const a=await user(req,env,["admin"]),status=txt(u.searchParams.get("status"),20)||"pending";
   if(!["pending","approved","rejected","all"].includes(status))return bad("Invalid review status.");
-  const query=env.DB.prepare("SELECT v.id,v.editor_id,e.display_name,e.country,v.title,v.description,v.category,v.mime_type,v.size_bytes,v.review_status,v.client_visible,v.terms_version,v.terms_accepted_at,v.created_at FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id "+(status==="all"?"":"WHERE v.review_status=?")+" ORDER BY v.created_at DESC LIMIT 200");
-  const rows=status==="all"?await query.all():await query.bind(status).all();
+  const query=env.DB.prepare("SELECT v.id,v.editor_id,e.display_name,e.country,v.title,v.description,v.category,v.mime_type,v.size_bytes,v.review_status,v.client_visible,v.terms_version,v.terms_accepted_at,v.created_at FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id WHERE (?='all' OR v.review_status=?) AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY v.created_at DESC LIMIT 200");
+  const rows=await query.bind(status,status,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,videos:rows.results||[]});
  }
  const portfolioReview=p.match(/^\/v1\/admin\/editor-portfolio-videos\/([\w-]+)\/review$/);
  if(m==="POST"&&portfolioReview){
   const a=await user(req,env,["admin"]),b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
   if(!["approved","rejected"].includes(status))return bad("Review status must be approved or rejected.");
-  const video=await env.DB.prepare("SELECT id FROM editor_portfolio_videos WHERE id=?").bind(portfolioReview[1]).first();
+  const video=await env.DB.prepare("SELECT id,review_status,editor_id FROM editor_portfolio_videos WHERE id=?").bind(portfolioReview[1]).first();
   if(!video)return bad("Portfolio video not found.",404);
-  await env.DB.prepare("UPDATE editor_portfolio_videos SET review_status=?,client_visible=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=?").bind(status,status==="approved"?1:0,a.id,note||null,video.id).run();
+  if(!await globalEditorDepartmentAllowed(env,a,video.editor_id))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");
+  const updated=await env.DB.prepare("UPDATE editor_portfolio_videos SET review_status=?,client_visible=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=? AND review_status=?").bind(status,status==="approved"?1:0,a.id,note||null,video.id,video.review_status).run();if(!updated.meta?.changes)return bad("This portfolio video was updated by another reviewer. Refresh the queue.",409,"portfolio_review_conflict");
   await log(env,a.id,"editor_portfolio_video_reviewed","editor_portfolio_video",video.id,{status,note});
   return out({ok:true,status,client_visible:status==="approved"});
  }
@@ -767,12 +779,12 @@ async function handle(req,env){
 
  if(m==="GET"&&p==="/v1/client/editor-portfolio-videos"){
   const a=await user(req,env,["client"]);
-  const rows=await env.DB.prepare("SELECT v.id,v.title,v.description,v.category,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id AND k.status='verified') ORDER BY v.reviewed_at DESC,v.created_at DESC LIMIT 100").all();
+  const rows=await env.DB.prepare("SELECT v.id,v.title,v.description,v.category,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' ORDER BY v.reviewed_at DESC,v.created_at DESC LIMIT 100").all();
   return out({ok:true,videos:rows.results||[]});
  }
  const clientPortfolioStream=p.match(/^\/v1\/client\/editor-portfolio-videos\/([\w-]+)\/stream$/);
  if(m==="GET"&&clientPortfolioStream){
-  const a=await user(req,env,["client"]),video=await env.DB.prepare("SELECT v.r2_object_key,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.id=? AND v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id AND k.status='verified')").bind(clientPortfolioStream[1]).first();
+  const a=await user(req,env,["client"]),video=await env.DB.prepare("SELECT v.r2_object_key,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.id=? AND v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified'").bind(clientPortfolioStream[1]).first();
   if(!video)return bad("Showcase video not found.",404);
   const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Showcase video is temporarily unavailable.",404);
   return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
@@ -1192,7 +1204,8 @@ async function handle(req,env){
   return out({ok:true,submission_id:submissionId,version,status:"pending_quality_check"},201);
  }
  if(m==="GET"&&p==="/v1/admin/submissions/pending"){
-  await user(req,env,["admin","staff"]);
+  // Staff QC visibility stays fail-closed until a staff-to-department assignment model exists.
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT s.id,s.assignment_id,s.version_number,s.notes,s.submitted_at,s.original_filename,s.mime_type,s.size_bytes,a.project_id,a.editor_id,p.public_project_code,p.title,e.public_editor_code,e.display_name FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id JOIN editor_profiles e ON e.user_id=a.editor_id WHERE s.qc_status='pending' ORDER BY s.submitted_at ASC LIMIT 100").all();
   return out({ok:true,submissions:r.results||[]});
  }
@@ -1268,12 +1281,13 @@ async function handle(req,env){
  const fileMatch=p.match(/^\/v1\/files\/([\w-]+)$/);
  if(m==="GET"&&fileMatch){
   if(!env.MEDIA&&!env.LEGACY_VIDEO_BUCKET)return bad("Private media storage is not configured.",503);
-  const a=await user(req,env,["client","editor","admin","staff"]);
+  // Staff file access stays fail-closed until per-user project/department grants are implemented.
+  const a=await user(req,env,["client","editor","admin"]);
   let file=await env.DB.prepare("SELECT f.id,f.project_id,f.uploaded_by,f.r2_object_key,f.original_filename,f.mime_type,f.size_bytes,f.access_scope,p.client_id,'source' AS kind FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.id=?").bind(fileMatch[1]).first();
   if(!file)file=await env.DB.prepare("SELECT s.id,a.project_id,s.submitted_by AS uploaded_by,s.r2_object_key,s.original_filename,s.mime_type,s.size_bytes,'admin_only' AS access_scope,p.client_id,'submission' AS kind,s.qc_status,a.editor_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id WHERE s.id=?").bind(fileMatch[1]).first();
   if(!file)return bad("File not found.",404);
-  if(a.role==="admin"&&!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);
-  let allowed=a.role==="admin"||a.role==="staff"||a.id===file.client_id||a.id===file.uploaded_by;
+  if(a.role==="admin"){if(!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);if(a.source_role!=="super_admin"){if(!a.source_admin_id)return bad("Department access is not configured for this admin.",403,"department_access_missing");const scope=await env.DB.prepare("SELECT 1 AS ok FROM project_department_routes dr JOIN global_admin_department_access da ON da.department_id=dr.department_id JOIN global_departments d ON d.id=dr.department_id WHERE dr.project_id=? AND da.source_admin_id=? AND d.status='active' LIMIT 1").bind(file.project_id,a.source_admin_id).first();if(!scope)return bad("This file belongs to a project outside your department access.",403,"department_scope_denied");}}
+  let allowed=a.role==="admin"||a.id===file.client_id||a.id===file.uploaded_by;
   if(a.role==="editor"&&!allowed){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();allowed=!!assignment&&file.access_scope==="assigned_editor";}
   if(a.role==="client"&&file.kind==="submission")allowed=allowed&&file.qc_status==="approved";
   if(!allowed)return bad("You do not have permission to access this file.",403);
@@ -1665,31 +1679,31 @@ async function handle(req,env){
  }
  const kycPreview=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/kyc-preview$/);
  if(m==="GET"&&kycPreview){
-  const a=await user(req,env,["admin"]);const doc=await env.DB.prepare("SELECT id,r2_object_key,mime_type FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC LIMIT 1").bind(kycPreview[1]).first();
-  if(!doc)return bad("KYC document not found.",404);await log(env,a.id,"editor_kyc_document_previewed","editor_kyc",doc.id,{editor_id:kycPreview[1]});const object=await env.MEDIA.get(doc.r2_object_key);if(!object)return bad("KYC document is missing from private storage.",404);
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,kycPreview[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const doc=await env.DB.prepare("SELECT id,r2_object_key,mime_type FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(kycPreview[1]).first();
+  if(!doc)return bad("KYC document not found.",404);const object=await env.MEDIA.get(doc.r2_object_key);if(!object)return bad("KYC document is missing from private storage.",404);await log(env,a.id,"editor_kyc_document_previewed","editor_kyc",doc.id,{editor_id:kycPreview[1]});
   return new Response(object.body,{headers:{"content-type":doc.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});
  }
  if(m==="GET"&&p==="/v1/admin/editors/kyc/pending"){
-  await user(req,env,["admin"]);const r=await env.DB.prepare("SELECT d.id,d.editor_id,d.document_type,d.mime_type,d.size_bytes,d.status,d.consent_version,d.consented_at,d.created_at,u.email,e.display_name,e.legal_name,e.public_editor_code,e.country,e.city FROM editor_kyc_documents d JOIN users u ON u.id=d.editor_id JOIN editor_profiles e ON e.user_id=d.editor_id WHERE d.status IN ('pending','in_review') ORDER BY d.created_at ASC LIMIT 100").all();
+  const a=await user(req,env,["admin"]);const r=await env.DB.prepare("SELECT d.id,d.editor_id,d.document_type,d.mime_type,d.size_bytes,d.status,d.consent_version,d.consented_at,d.created_at,u.email,e.display_name,e.legal_name,e.public_editor_code,e.country,e.city FROM editor_kyc_documents d JOIN users u ON u.id=d.editor_id JOIN editor_profiles e ON e.user_id=d.editor_id WHERE d.status IN ('pending','in_review') AND NOT EXISTS(SELECT 1 FROM editor_kyc_documents newer WHERE newer.editor_id=d.editor_id AND (newer.created_at>d.created_at OR (newer.created_at=d.created_at AND newer.id>d.id))) AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY d.created_at ASC LIMIT 100").bind(a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,documents:r.results||[]});
  }
  const kycReview=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/kyc-review$/);
  if(m==="POST"&&kycReview){
-  const a=await user(req,env,["admin"]),b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,kycReview[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
   if(!["verified","rejected"].includes(status))return bad("KYC status must be verified or rejected.");if(status==="rejected"&&!note)return bad("A rejection reason is required.");
-  const doc=await env.DB.prepare("SELECT id FROM editor_kyc_documents WHERE editor_id=? AND status IN ('pending','in_review') ORDER BY created_at DESC LIMIT 1").bind(kycReview[1]).first();
-  if(!doc)return bad("No pending KYC document was found.",404);
-  await env.DB.prepare("UPDATE editor_kyc_documents SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=?").bind(status,a.id,note||null,doc.id).run();
+  const doc=await env.DB.prepare("SELECT id,status FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(kycReview[1]).first();
+  if(!doc||!['pending','in_review'].includes(doc.status))return bad("The latest KYC document is not awaiting review.",404);
+  const updated=await env.DB.prepare("UPDATE editor_kyc_documents SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=? AND status IN ('pending','in_review')").bind(status,a.id,note||null,doc.id).run();if(!updated.meta?.changes)return bad("This KYC document was already reviewed. Refresh the queue.",409,"kyc_review_conflict");
   await log(env,a.id,"editor_kyc_reviewed","editor_kyc",doc.id,{editor_id:kycReview[1],status,note});return out({ok:true,status});
  }
  if(m==="GET"&&p==="/v1/admin/editors/verified"){
-  await user(req,env,["admin","staff"]);
-  const r=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.display_name,e.country,e.city,e.languages_json,e.specializations_json FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.role='editor' AND u.account_status='active' AND e.verification_status='verified' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=u.id AND k.status='verified') ORDER BY e.display_name LIMIT 300").all();
+  const a=await user(req,env,["admin","staff"]);
+  const r=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.display_name,e.country,e.city,e.languages_json,e.specializations_json FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.role='editor' AND u.account_status='active' AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' AND (?='staff' OR ?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.display_name LIMIT 300").bind(a.role,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/editors/pending"){
-  await user(req,env,["admin","staff"]);
-  const r=await env.DB.prepare("SELECT u.id,u.email,e.public_editor_code,e.display_name,e.legal_name,e.country,e.country_code,e.state,e.district,e.city,e.village,e.postal_code,e.address_line,e.specializations_json,e.software_json,e.portfolio_url,e.verification_status,e.created_at,COALESCE((SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC LIMIT 1),'not_submitted') AS kyc_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE e.verification_status IN ('pending','in_review') ORDER BY e.created_at ASC LIMIT 100").all();
+  const a=await user(req,env,["admin","staff"]);
+  const r=await env.DB.prepare("SELECT u.id,u.email,e.public_editor_code,e.display_name,e.legal_name,e.country,e.country_code,e.state,e.district,e.city,e.village,e.postal_code,e.address_line,e.specializations_json,e.software_json,e.portfolio_url,e.verification_status,e.created_at,COALESCE((SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1),'not_submitted') AS kyc_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE e.verification_status IN ('pending','in_review') AND (?='staff' OR ?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.created_at ASC LIMIT 100").bind(a.role,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/offers/ready"){
@@ -1704,17 +1718,21 @@ async function handle(req,env){
  }
  const ev=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/verify$/);
  if(m==="POST"&&ev){
-  const a=await user(req,env,["admin"]),b=await req.json();if(!["verified","rejected","in_review"].includes(b.status))return bad("Invalid verification status.");if(b.status==="verified"){const k=await env.DB.prepare("SELECT id FROM editor_kyc_documents WHERE editor_id=? AND status='verified' ORDER BY reviewed_at DESC LIMIT 1").bind(ev[1]).first();if(!k)return bad("Editor KYC must be verified before profile approval.",409,"kyc_required");}
-  await env.DB.prepare("UPDATE editor_profiles SET verification_status=? WHERE user_id=?").bind(b.status,ev[1]).run();
-  if(b.status==="verified")await env.DB.prepare("UPDATE users SET account_status='pending' WHERE id=? AND role='editor'").bind(ev[1]).run();
-  if(b.status==="rejected")await env.DB.prepare("UPDATE users SET account_status='suspended' WHERE id=? AND role='editor'").bind(ev[1]).run();
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,ev[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const b=await req.json();if(!["verified","rejected","in_review"].includes(b.status))return bad("Invalid verification status.");if(b.status==="verified"){const k=await env.DB.prepare("SELECT id,status FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(ev[1]).first();if(!k||k.status!=="verified")return bad("The latest Editor KYC document must be verified before profile approval.",409,"kyc_required");}
+  const reviewBatch=await env.DB.batch([env.DB.prepare("UPDATE editor_profiles SET verification_status=? WHERE user_id=? AND verification_status IN ('pending','in_review') AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='editor')").bind(b.status,ev[1],ev[1]),env.DB.prepare("UPDATE users SET account_status=CASE WHEN ?='verified' THEN 'pending' WHEN ?='rejected' THEN 'suspended' ELSE account_status END WHERE id=? AND role='editor' AND changes()=1").bind(b.status,b.status,ev[1]),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND changes()=1 AND ? IN ('verified','rejected')").bind(ev[1],b.status)]);
+  if(!reviewBatch[0].meta?.changes)return bad("Editor profile is not pending review or has already changed. Refresh the queue.",409,"editor_review_conflict");
   await log(env,a.id,"editor_verification_updated","editor",ev[1],{status:b.status});return out({ok:true,status:b.status});
  }
  const cred=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/credentials$/);
  if(m==="POST"&&cred){
- const a=await user(req,env,["admin"]),ed=await env.DB.prepare("SELECT u.id,e.public_editor_code,e.verification_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor'").bind(cred[1]).first();if(!ed||ed.verification_status!=="verified")return bad("Verify editor before issuing credentials.",409);
+ const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,cred[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const ed=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.verification_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor' AND u.account_status IN ('pending','active') AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified'").bind(cred[1]).first();if(!ed||ed.verification_status!=="verified")return bad("Verify editor before issuing credentials.",409);
  const username=ed.public_editor_code.toUpperCase(),raw=crypto.getRandomValues(new Uint8Array(24)),temporaryPassword=btoa(String.fromCharCode(...raw)).replace(/\\+/g,"R").replace(/\//g,"S").replace(/=+$/,"")+"d8!",salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(temporaryPassword),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
- await env.DB.batch([env.DB.prepare("INSERT INTO editor_credentials(user_id,username,password_salt,password_hash,must_change_password,created_by) VALUES(?,?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,password_salt=excluded.password_salt,password_hash=excluded.password_hash,must_change_password=1,failed_attempts=0,locked_until=NULL,created_by=excluded.created_by,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(ed.id,username,salt64,hash,a.id),env.DB.prepare("UPDATE users SET account_status='active' WHERE id=?").bind(ed.id),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=?").bind(ed.id)]);
+ const credentialBatch=await env.DB.batch([
+  env.DB.prepare("INSERT INTO editor_credentials(user_id,username,password_salt,password_hash,must_change_password,created_by) SELECT ?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor' AND u.account_status IN ('pending','active') AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified') ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,password_salt=excluded.password_salt,password_hash=excluded.password_hash,must_change_password=1,failed_attempts=0,locked_until=NULL,created_by=excluded.created_by,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(ed.id,username,salt64,hash,a.id,ed.id),
+  env.DB.prepare("UPDATE users SET account_status='active' WHERE id=? AND role='editor' AND account_status IN ('pending','active') AND EXISTS(SELECT 1 FROM editor_profiles e WHERE e.user_id=users.id AND e.verification_status='verified') AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=users.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' AND changes()=1").bind(ed.id),
+  env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND changes()=1").bind(ed.id)
+ ]);
+ if(!credentialBatch[0].meta?.changes)return bad("Editor eligibility changed before credentials could be issued. Refresh and retry.",409,"editor_credentials_conflict");
  await log(env,a.id,"editor_credentials_issued","editor",ed.id,{username,must_change_password:true});return out({ok:true,username,temporary_password:temporaryPassword,must_change_password:true,one_time_display:true},201);
  }
  const of=p.match(/^\/v1\/admin\/projects\/([\w-]+)\/offers$/);
