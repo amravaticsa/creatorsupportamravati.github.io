@@ -22,3 +22,12 @@ test("staff cannot download project files or QC submissions without project/depa
   assert.ok(!route.includes('a.role==="staff"'), "staff must not receive blanket file authorization");
   assert.ok(route.includes('file.qc_status==="approved"'), "client QC approval gate must remain intact");
 });
+
+test("Global API denies the unscoped Staff role before route-specific authorization", () => {
+  assert.ok(
+    source.includes('if(u.role==="staff")throw Error("Staff API access is disabled until department-scoped staff authorization is configured.");'),
+    "the central authorization guard must fail closed for Staff"
+  );
+  assert.doesNotMatch(source, /user\(req,env,\[[^\]]*"staff"/, "no route may re-enable unscoped Staff access");
+  assert.doesNotMatch(source, /a\.role==="staff"/, "no route may grant Staff a blanket data-access bypass");
+});
