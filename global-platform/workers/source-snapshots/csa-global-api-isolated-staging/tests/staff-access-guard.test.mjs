@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const source = await readFile(new URL("../index.js", import.meta.url), "utf8");
+
+test("staff cannot read the global pending QC queue without department-scoped assignments", () => {
+  const start = source.indexOf('if(m==="GET"&&p==="/v1/admin/submissions/pending"){');
+  const end = source.indexOf("const qc=p.match(", start);
+  assert.ok(start >= 0 && end > start, "pending QC route must exist");
+  const route = source.slice(start, end);
+  assert.ok(route.includes('user(req,env,["admin"])'), "QC queue must require admin until staff scope exists");
+  assert.ok(!route.includes('"staff"'), "staff must not be included in the QC queue role gate");
+});
+
+test("staff cannot download project files or QC submissions without project/department grants", () => {
+  const start = source.indexOf("const fileMatch=p.match(");
+  const end = source.indexOf("\n\n // Tender", start);
+  assert.ok(start >= 0 && end > start, "file download route must exist");
+  const route = source.slice(start, end);
+  assert.ok(route.includes('user(req,env,["client","editor","admin"])'), "file route must exclude staff");
+  assert.ok(!route.includes('a.role==="staff"'), "staff must not receive blanket file authorization");
+  assert.ok(route.includes('file.qc_status==="approved"'), "client QC approval gate must remain intact");
+});
