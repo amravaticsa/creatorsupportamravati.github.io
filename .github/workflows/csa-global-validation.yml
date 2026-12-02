@@ -145,6 +145,8 @@ jobs:
         run: |
           test -s global-platform/migrations/0041_multipart_part_locks.sql
           node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/multipart-part-lock.test.mjs
+      - name: Execute multipart part-lock migration on disposable SQLite
+        run: python3 global-platform/scripts/test-multipart-part-lock-migration.py
 
       - name: Check Super Admin Worker JavaScript syntax
         run: node --input-type=module --check < global-platform/workers/source-snapshots/csa-superadmin-isolated-staging/worker.js
