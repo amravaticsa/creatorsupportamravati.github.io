@@ -108,7 +108,7 @@ async function user(req,env,roles){
  const authHeader=req.headers.get("Authorization")||"",bearer=authHeader.toLowerCase().startsWith("bearer ")?authHeader.slice(7).trim():"";let u=null;
  try{const c=await claims(req,env);u=await env.DB.prepare("SELECT id,role,account_status,email FROM users WHERE auth_subject=? AND email=? COLLATE NOCASE").bind(c.sub,c.email).first();if(u?.role==="editor")throw Error("Editor Panel access requires CSA-issued User ID and Password.");}
  catch(identityError){if(!bearer)throw identityError;const th=await hmacHex("csa-editor-session-v1",bearer),x=await env.DB.prepare("SELECT u.id,u.role,u.account_status,u.email,e.verification_status,c.must_change_password FROM editor_sessions s JOIN users u ON u.id=s.user_id JOIN editor_profiles e ON e.user_id=u.id JOIN editor_credentials c ON c.user_id=u.id WHERE s.token_hash=? AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(th).first();if(!x)throw identityError;if(x.role!=="editor"||x.account_status!=="active"||x.verification_status!=="verified")throw Error("Editor account is inactive.");if(x.must_change_password&&!["/v1/editor/password/change","/v1/auth/editor-logout","/v1/auth/editor-logout-all"].includes(new URL(req.url).pathname))throw Error("Change your temporary password before accessing the Editor Panel.");u=x;}
- if(!u||u.account_status!=="active")throw Error("Account is pending or inactive.");if(!roles.includes(u.role))throw Error("Role is not permitted.");
+ if(!u||u.account_status!=="active")throw Error("Account is pending or inactive.");if(u.role==="staff")throw Error("Staff API access is disabled until department-scoped staff authorization is configured.");if(!roles.includes(u.role))throw Error("Role is not permitted.");
  if(u.role==="admin"){const a=await env.DB.prepare("SELECT source_role,source_admin_id,finance_access_level FROM global_admin_authorizations WHERE email=? COLLATE NOCASE AND status='active'").bind(u.email).first();if(!a||!GLOBAL_ROLE_PERMISSIONS[a.source_role])throw Error("CSA Super Admin authorization is inactive.");if(a.source_role==="finance_admin"&&a.finance_access_level!=="read")throw Error("Finance read access has not been granted.");const required=adminPermissionFor(req);if(required==="__deny__")throw Error("No Global permission is defined for this admin route.");if(required!==null){const needs=Array.isArray(required)?required:[required];if(!needs.some(permission=>(GLOBAL_ROLE_PERMISSIONS[a.source_role]||[]).includes(permission)))throw Error("Global admin permission denied.");}return {...u,source_role:a.source_role,source_admin_id:a.source_admin_id};}return u;
 }
 async function hmacHex(secret,message){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);const sig=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));return [...sig].map(x=>x.toString(16).padStart(2,"0")).join("");}
@@ -878,7 +878,7 @@ async function handle(req,env){
  // Read-only inspection for a single multipart session. Never returns R2 object keys or provider upload IDs.
  const multipartInspect=p.match(/^\/v1\/admin\/multipart-uploads\/([\w-]+)\/inspect$/);
  if(m==="GET"&&multipartInspect){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const id=multipartInspect[1];
   const session=await env.DB.prepare("SELECT s.id,s.purpose,s.original_filename,s.total_size_bytes,s.part_size_bytes,s.expected_parts,s.status,s.created_at,s.expires_at,s.completed_at,s.project_id,s.assignment_id,u.email,u.role,COALESCE(cp.display_name,ep.display_name,u.email) AS uploader_name,p.public_project_code,p.title AS project_title FROM multipart_upload_sessions s JOIN users u ON u.id=s.uploaded_by LEFT JOIN client_profiles cp ON cp.user_id=u.id LEFT JOIN editor_profiles ep ON ep.user_id=u.id LEFT JOIN projects p ON p.id=s.project_id WHERE s.id=?").bind(id).first();
   if(!session)return bad("Upload session not found.",404);
@@ -891,7 +891,7 @@ async function handle(req,env){
  // Append-only admin incident and resolution history for a multipart upload.
  const multipartIncidents=p.match(/^\/v1\/admin\/multipart-uploads\/([\w-]+)\/incidents$/);
  if(multipartIncidents&&(m==="GET"||m==="POST")){
-  const actor=await user(req,env,["admin","staff"]),sessionId=multipartIncidents[1];
+  const actor=await user(req,env,["admin"]),sessionId=multipartIncidents[1];
   const session=await env.DB.prepare("SELECT id FROM multipart_upload_sessions WHERE id=?").bind(sessionId).first();
   if(!session)return bad("Upload session not found.",404);
   if(m==="GET"){
@@ -909,7 +909,7 @@ async function handle(req,env){
  }
  // Admin-only operational view of multipart upload sessions; no R2 credentials or object keys returned.
  if(m==="GET"&&p==="/v1/admin/multipart-uploads"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const stats=await env.DB.prepare("SELECT status,COUNT(*) AS sessions,COALESCE(SUM(total_size_bytes),0) AS bytes FROM multipart_upload_sessions GROUP BY status").all();
   const recent=await env.DB.prepare("SELECT s.id,s.purpose,s.original_filename,s.total_size_bytes,s.expected_parts,s.status,s.created_at,s.expires_at,COALESCE(x.parts_uploaded,0) AS parts_uploaded,COALESCE(x.bytes_uploaded,0) AS bytes_uploaded,u.email,u.role,COALESCE(cp.display_name,ep.display_name,u.email) AS uploader_name,p.public_project_code,p.title AS project_title FROM multipart_upload_sessions s JOIN users u ON u.id=s.uploaded_by LEFT JOIN client_profiles cp ON cp.user_id=u.id LEFT JOIN editor_profiles ep ON ep.user_id=u.id LEFT JOIN projects p ON p.id=s.project_id LEFT JOIN (SELECT session_id,COUNT(*) AS parts_uploaded,SUM(size_bytes) AS bytes_uploaded FROM multipart_upload_parts GROUP BY session_id) x ON x.session_id=s.id ORDER BY s.created_at DESC LIMIT 50").all();
   const totals={open:0,completed:0,aborted:0,unknown:0,completing:0,expired_open:0,total_bytes:0};
@@ -924,7 +924,7 @@ async function handle(req,env){
  }
  // Admin-only history for hourly multipart cleanup executions.
  if(m==="GET"&&p==="/v1/admin/multipart-cleanup-runs"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const rows=await env.DB.prepare("SELECT id,started_at,finished_at,status,checked,aborted,failed,error_message FROM multipart_cleanup_runs ORDER BY started_at DESC LIMIT 30").all();
   return out({ok:true,runs:(rows.results||[]).map(r=>({...r,checked:Number(r.checked||0),aborted:Number(r.aborted||0),failed:Number(r.failed||0)}))});
  }
@@ -1075,9 +1075,9 @@ async function handle(req,env){
  }
  const projectFiles=p.match(/^\/v1\/projects\/([\w-]+)\/files$/);
  if(m==="GET"&&projectFiles){
-  const a=await user(req,env,["client","editor","admin","staff"]),project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectFiles[1]).first();
+  const a=await user(req,env,["client","editor","admin"]),project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectFiles[1]).first();
   if(!project)return bad("Project not found.",404);
-  let allowed=a.role==="admin"||a.role==="staff"||a.id===project.client_id;
+  let allowed=a.role==="admin"||a.id===project.client_id;
   if(a.role==="editor"){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(project.id,a.id).first();allowed=!!assignment;}
   if(!allowed)return bad("You cannot view files for this project.",403);
   const r=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
@@ -1225,7 +1225,7 @@ async function handle(req,env){
   return out({ok:true,status});
  }
  if(m==="GET"&&p==="/v1/admin/deposits/refunds/eligible"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT p.id AS payment_id,p.amount_minor,p.currency,p.provider_payment_id,p.created_at AS paid_at,o.id AS offer_id,pr.id AS project_id,pr.public_project_code,pr.title,e.display_name,e.public_editor_code,s.id AS approved_submission_id,s.submitted_at AS quality_approved_at FROM payments p JOIN project_offers o ON o.id=p.offer_id JOIN projects pr ON pr.id=o.project_id JOIN editor_profiles e ON e.user_id=p.user_id JOIN assignments a ON a.offer_id=o.id AND a.editor_id=p.user_id JOIN work_submissions s ON s.assignment_id=a.id AND s.qc_status='approved' WHERE p.payment_type='editor_security_deposit' AND p.status='succeeded' AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds x WHERE x.payment_id=p.id) GROUP BY p.id ORDER BY s.submitted_at ASC LIMIT 100").all();
   return out({ok:true,eligible:r.results||[]});
  }
@@ -1697,22 +1697,22 @@ async function handle(req,env){
   await log(env,a.id,"editor_kyc_reviewed","editor_kyc",doc.id,{editor_id:kycReview[1],status,note});return out({ok:true,status});
  }
  if(m==="GET"&&p==="/v1/admin/editors/verified"){
-  const a=await user(req,env,["admin","staff"]);
+  const a=await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.display_name,e.country,e.city,e.languages_json,e.specializations_json FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.role='editor' AND u.account_status='active' AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' AND (?='staff' OR ?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.display_name LIMIT 300").bind(a.role,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/editors/pending"){
-  const a=await user(req,env,["admin","staff"]);
+  const a=await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT u.id,u.email,e.public_editor_code,e.display_name,e.legal_name,e.country,e.country_code,e.state,e.district,e.city,e.village,e.postal_code,e.address_line,e.specializations_json,e.software_json,e.portfolio_url,e.verification_status,e.created_at,COALESCE((SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1),'not_submitted') AS kyc_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE e.verification_status IN ('pending','in_review') AND (?='staff' OR ?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.created_at ASC LIMIT 100").bind(a.role,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/offers/ready"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT o.id,o.project_id,o.editor_id,o.proposed_fee_minor,o.fee_currency,o.delivery_days,o.deposit_amount_minor,o.deposit_currency,o.status,p.public_project_code,p.title,e.public_editor_code,e.display_name FROM project_offers o JOIN projects p ON p.id=o.project_id JOIN editor_profiles e ON e.user_id=o.editor_id WHERE o.status='ready_for_assignment' ORDER BY o.created_at ASC LIMIT 100").all();
   return out({ok:true,offers:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/overview"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const q=await env.DB.batch([env.DB.prepare("SELECT COUNT(*) n FROM projects WHERE status IN ('submitted','under_review','matching')"),env.DB.prepare("SELECT COUNT(*) n FROM users WHERE role='editor' AND account_status='pending'"),env.DB.prepare("SELECT COUNT(*) n FROM assignments WHERE status IN ('active','submitted','quality_check','revision')"),env.DB.prepare("SELECT COUNT(*) n FROM project_disputes WHERE status IN ('open','under_review')")]);
   return out({ok:true,metrics:{projects_to_review:q[0].results[0].n,editors_pending:q[1].results[0].n,active_assignments:q[2].results[0].n,open_disputes:q[3].results[0].n}});
  }
