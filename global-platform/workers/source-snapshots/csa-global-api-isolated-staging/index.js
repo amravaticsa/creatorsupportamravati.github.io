@@ -104,6 +104,12 @@ async function projectCountryFeatureBlock(env,projectId,feature,otherUserId=null
  if(otherUserId&&otherUserId!==project.client_id){const otherBlock=await countryFeatureBlock(env,otherUserId,feature);if(otherBlock)return otherBlock;}
  return null;
 }
+async function clearExpiredMultipartPartLocks(env,sessionId,now=new Date().toISOString()){
+ const expired=await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=? RETURNING part_number").bind(sessionId,now).all();
+ const count=(expired.results||[]).length;
+ if(count)await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=MAX(0,active_parts-?) WHERE id=?").bind(count,sessionId).run();
+ return count;
+}
 async function user(req,env,roles){
  const authHeader=req.headers.get("Authorization")||"",bearer=authHeader.toLowerCase().startsWith("bearer ")?authHeader.slice(7).trim():"";let u=null;
  try{const c=await claims(req,env);u=await env.DB.prepare("SELECT id,role,account_status,email FROM users WHERE auth_subject=? AND email=? COLLATE NOCASE").bind(c.sub,c.email).first();if(u?.role==="editor")throw Error("Editor Panel access requires CSA-issued User ID and Password.");}
@@ -954,8 +960,22 @@ async function handle(req,env){
   if(!Number.isInteger(partNumber)||partNumber<1||partNumber>session.expected_parts)return bad("Invalid part number.");
   const expected=Math.min(session.part_size_bytes,session.total_size_bytes-(partNumber-1)*session.part_size_bytes);
   const declared=Number(req.headers.get("content-length")||0);if(declared&&declared!==expected)return bad("Part Content-Length does not match the expected chunk size.",400,"part_size_mismatch");
-  const reserved=await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?").bind(id,a.id,new Date().toISOString()).run();
-  if(Number(reserved.meta?.changes||0)!==1)return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
+  const now=new Date().toISOString();
+  await clearExpiredMultipartPartLocks(env,id,now);
+  const leaseToken=uid("partlock"),leaseExpires=new Date(Date.now()+2*60*60*1000).toISOString();
+  const partLock=await env.DB.prepare("INSERT INTO multipart_upload_part_locks(session_id,part_number,lease_token,lease_expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM multipart_upload_sessions WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?) ON CONFLICT(session_id,part_number) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE multipart_upload_part_locks.lease_expires_at<=?").bind(id,partNumber,leaseToken,leaseExpires,id,a.id,now,now).run();
+  if(Number(partLock.meta?.changes||0)!==1)return bad("This file part is already being uploaded. Wait for it to finish before retrying.",409,"multipart_part_in_progress");
+  let reserved;
+  try{
+   reserved=await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?").bind(id,a.id,now).run();
+  }catch(e){
+   await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
+   throw e;
+  }
+  if(Number(reserved.meta?.changes||0)!==1){
+   await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
+   return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
+  }
   try{
    const data=await req.arrayBuffer(),actual=data.byteLength;
    if(actual!==expected)return bad("Uploaded part byte count does not match the expected size.",actual>expected?413:400,"part_size_mismatch");
@@ -964,7 +984,8 @@ async function handle(req,env){
    await env.DB.prepare("INSERT INTO multipart_upload_parts(session_id,part_number,etag,size_bytes,sha256) VALUES(?,?,?,?,?) ON CONFLICT(session_id,part_number) DO UPDATE SET etag=excluded.etag,size_bytes=excluded.size_bytes,sha256=excluded.sha256,uploaded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(id,partNumber,uploaded.etag,actual,partSha256).run();
    return out({ok:true,upload_id:id,part_number:partNumber,size_bytes:actual,etag:uploaded.etag});
   }finally{
-   await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=?").bind(id).run();
+   const released=await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
+   if(Number(released.meta?.changes||0)===1)await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=?").bind(id).run();
   }
  }
  if(m==="POST"&&multipartAction){
@@ -975,8 +996,11 @@ async function handle(req,env){
   if(session.uploaded_by!==a.id)return bad("This upload session belongs to another account.",403);
   if(action==="abort"){
    if(session.status!=="open")return bad("Only an open upload can be aborted.",409);
-   if(Number(session.active_parts||0)>0)return bad("File parts are still uploading. Wait before aborting this upload.",409,"multipart_parts_in_progress");
-   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+   const expiredLocks=await clearExpiredMultipartPartLocks(env,id);
+   session.active_parts=Math.max(0,Number(session.active_parts||0)-expiredLocks);
+   const activeLock=await env.DB.prepare("SELECT 1 AS active FROM multipart_upload_part_locks WHERE session_id=? LIMIT 1").bind(id).first();
+   if(Number(session.active_parts||0)>0||activeLock)return bad("File parts are still uploading. Wait before aborting this upload.",409,"multipart_parts_in_progress");
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(id,id).run();
    if(Number(claimed.meta?.changes||0)!==1)return bad("Upload is busy or no longer open.",409,"multipart_abort_conflict");
    try{await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();}
    catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=? AND status='aborted'").bind(id).run();return bad("Storage abort could not be confirmed. Contact CSA before retrying.",502,"multipart_abort_unknown");}
@@ -1000,8 +1024,11 @@ async function handle(req,env){
   const parts=rows.results||[];
   if(parts.length!==session.expected_parts||parts.some((x,i)=>Number(x.part_number)!==i+1))return bad("Some upload parts are missing. Upload all parts before completing.",409,"parts_incomplete");
   if(parts.reduce((n,x)=>n+Number(x.size_bytes),0)!==session.total_size_bytes)return bad("Uploaded part sizes do not match the original file size.",400,"total_size_mismatch");
-  if(Number(session.active_parts||0)>0)return bad("Some file parts are still uploading. Wait for them to finish before completing.",409,"multipart_parts_in_progress");
-  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+  const expiredLocks=await clearExpiredMultipartPartLocks(env,id);
+  session.active_parts=Math.max(0,Number(session.active_parts||0)-expiredLocks);
+  const activeLock=await env.DB.prepare("SELECT 1 AS active FROM multipart_upload_part_locks WHERE session_id=? LIMIT 1").bind(id).first();
+  if(Number(session.active_parts||0)>0||activeLock)return bad("Some file parts are still uploading. Wait for them to finish before completing.",409,"multipart_parts_in_progress");
+  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open' AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(id,id).run();
   if(!claimed.meta?.changes)return bad("Upload completion is already in progress or file parts are still uploading.",409,"multipart_completion_conflict");
   let object;
   try{object=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).complete(parts.map(x=>({partNumber:Number(x.part_number),etag:x.etag})));}
