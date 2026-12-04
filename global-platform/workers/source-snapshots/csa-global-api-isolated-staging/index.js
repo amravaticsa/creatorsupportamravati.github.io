@@ -105,10 +105,11 @@ async function projectCountryFeatureBlock(env,projectId,feature,otherUserId=null
  return null;
 }
 async function clearExpiredMultipartPartLocks(env,sessionId,now=new Date().toISOString()){
- const expired=await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=? RETURNING part_number").bind(sessionId,now).all();
- const count=(expired.results||[]).length;
- if(count)await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=MAX(0,active_parts-?) WHERE id=?").bind(count,sessionId).run();
- return count;
+ const results=await env.DB.batch([
+  env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=MAX(0,active_parts-(SELECT COUNT(*) FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=?)) WHERE id=?").bind(sessionId,now,sessionId),
+  env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=?").bind(sessionId,now)
+ ]);
+ return Number(results[1]?.meta?.changes||0);
 }
 async function user(req,env,roles){
  const authHeader=req.headers.get("Authorization")||"",bearer=authHeader.toLowerCase().startsWith("bearer ")?authHeader.slice(7).trim():"";let u=null;
@@ -984,8 +985,10 @@ async function handle(req,env){
    await env.DB.prepare("INSERT INTO multipart_upload_parts(session_id,part_number,etag,size_bytes,sha256) VALUES(?,?,?,?,?) ON CONFLICT(session_id,part_number) DO UPDATE SET etag=excluded.etag,size_bytes=excluded.size_bytes,sha256=excluded.sha256,uploaded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(id,partNumber,uploaded.etag,actual,partSha256).run();
    return out({ok:true,upload_id:id,part_number:partNumber,size_bytes:actual,etag:uploaded.etag});
   }finally{
-   const released=await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
-   if(Number(released.meta?.changes||0)===1)await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=?").bind(id).run();
+   await env.DB.batch([
+    env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=? AND EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?)").bind(id,id,partNumber,leaseToken),
+    env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken)
+   ]);
   }
  }
  if(m==="POST"&&multipartAction){
