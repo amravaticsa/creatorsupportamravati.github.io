@@ -151,3 +151,27 @@ test("QC decisions use conditional state transitions and require all workflow ro
   assert.match(route, /results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[2\]\?\.meta\?\.changes\|\|0\)!==1/);
   assert.match(route, /qc_review_conflict/);
 });
+
+test("client revision requests are conditionally linked to the current review state", () => {
+  const start = api.indexOf("const clientReview=p.match(");
+  const end = api.indexOf('if(m==="GET"&&p==="/v1/editor/payouts")', start);
+  assert.ok(start >= 0 && end > start, "client review route must exist");
+  const route = api.slice(start, end);
+  assert.match(route, /INSERT INTO client_revision_requests\([^]*?SELECT \?,\?[^]*?status='client_review'/);
+  assert.match(route, /UPDATE work_submissions SET qc_status='changes_requested' WHERE id=\? AND qc_status='approved' AND EXISTS/);
+  assert.match(route, /UPDATE assignments SET status='revision' WHERE id=\? AND status='approved' AND EXISTS/);
+  assert.match(route, /UPDATE projects SET status='revision'[^]*?WHERE id=\? AND status='client_review' AND EXISTS/);
+  assert.match(route, /results\.some\(\(r\)=>Number\(r\?\.meta\?\.changes\|\|0\)!==1\)/);
+  assert.match(route, /client_revision_conflict/);
+});
+
+test("client approval gates assignment completion and payout creation on project completion", () => {
+  const start = api.indexOf("const clientReview=p.match(");
+  const end = api.indexOf('if(m==="GET"&&p==="/v1/editor/payouts")', start);
+  const route = api.slice(start, end);
+  assert.match(route, /UPDATE projects SET status='completed'[^]*?status='client_review'/);
+  assert.match(route, /UPDATE assignments SET status='completed'[^]*?EXISTS\(SELECT 1 FROM projects WHERE id=\? AND status='completed'\)/);
+  assert.match(route, /INSERT OR IGNORE INTO editor_payouts[^]*?SELECT \?,\?[^]*?status='completed'/);
+  assert.match(route, /approvalResults\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(approvalResults\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1/);
+  assert.match(route, /client_approval_conflict/);
+});
