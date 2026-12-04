@@ -2059,11 +2059,13 @@ async function handle(req,env){
 async function cleanupExpiredMultipartUploads(env){
  const now=new Date().toISOString();
  const rows=await env.DB.prepare("SELECT id,r2_object_key,r2_upload_id FROM multipart_upload_sessions WHERE status='open' AND expires_at<=? ORDER BY expires_at LIMIT 100").bind(now).all();
- let aborted=0,failed=0;
+ let aborted=0,failed=0,deferred=0;
  for(const session of rows.results||[]){
   try{
-   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND expires_at<=?").bind(session.id,now).run();
-   if(Number(claimed.meta?.changes||0)!==1)continue;
+   // Expired leases are stale; live leases mean a part request may still be writing to R2.
+   await clearExpiredMultipartPartLocks(env,session.id,now);
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted',active_parts=0 WHERE id=? AND status='open' AND expires_at<=? AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(session.id,now,session.id).run();
+   if(Number(claimed.meta?.changes||0)!==1){deferred++;continue;}
    try{
     await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();
     aborted++;
@@ -2076,8 +2078,8 @@ async function cleanupExpiredMultipartUploads(env){
    console.warn(JSON.stringify({event:"multipart_cleanup_abort_failed",session_id:session.id,error:String(error?.message||error)}));
   }
  }
- console.log(JSON.stringify({event:"multipart_cleanup_completed",checked:(rows.results||[]).length,aborted,failed,at:now}));
- return {checked:(rows.results||[]).length,aborted,failed};
+ console.log(JSON.stringify({event:"multipart_cleanup_completed",checked:(rows.results||[]).length,aborted,deferred,failed,at:now}));
+ return {checked:(rows.results||[]).length,aborted,deferred,failed};
 }
 async function cleanupExpiredEditorSessions(env){
  const r=await env.DB.prepare("DELETE FROM editor_sessions WHERE expires_at<=?").bind(new Date().toISOString()).run();
