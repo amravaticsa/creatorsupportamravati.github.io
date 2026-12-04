@@ -1279,7 +1279,7 @@ async function handle(req,env){
   const projectStatus=status==="approved"?"client_review":status==="changes_requested"?"revision":"in_progress";
   const clientVisibleStatus=status==="approved"?"reviewing":"in_progress";
   const results=await env.DB.batch([
-   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=? AND qc_status='pending' AND EXISTS(SELECT 1 FROM assignments x JOIN projects p ON p.id=x.project_id WHERE x.id=work_submissions.assignment_id AND x.status='submitted')").bind(status,qc[1]),
+   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=? AND qc_status='pending' AND EXISTS(SELECT 1 FROM assignments x JOIN projects p ON p.id=x.project_id WHERE x.id=work_submissions.assignment_id AND x.status='submitted' AND p.status IN ('quality_check','assigned','in_progress','revision'))").bind(status,qc[1]),
    env.DB.prepare("UPDATE assignments SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.id=? AND s.assignment_id=assignments.id AND s.qc_status=?)").bind(assignmentStatus,sub.assignment_id,qc[1],status),
    env.DB.prepare("UPDATE projects SET status=?,client_visible_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id AND s.qc_status=? AND x.status=?)").bind(projectStatus,clientVisibleStatus,sub.project_id,qc[1],status,assignmentStatus)
   ]);
