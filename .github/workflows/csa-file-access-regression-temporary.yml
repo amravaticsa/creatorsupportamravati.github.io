@@ -1,0 +1,26 @@
+name: Temporary CSA file access regression
+
+on:
+  push:
+    branches:
+      - fix/staff-access-fail-closed
+    paths:
+      - ".github/workflows/csa-file-access-regression-temporary.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  file-access:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check isolated Worker syntax
+        run: node --check global-platform/workers/source-snapshots/csa-global-api-isolated-staging/index.js
+      - name: Test private file download authorization
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/file-download-access.test.mjs
+      - name: Re-run Staff access guards
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/staff-access-guard.test.mjs
