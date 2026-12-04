@@ -221,6 +221,7 @@ test("direct editor submissions enforce streamed size, assignment state and clea
   assert.ok(route.includes("submission_workflow_state_changed"));
   assert.ok(route.includes("DELETE FROM work_submissions WHERE id=?"));
   assert.ok(route.includes("env.MEDIA.delete(key)"));
+  assert.match(route, /catch\(error\)\{[\s\S]*?env\.MEDIA\.delete\(key\)/);
   assert.ok(route.includes("submission_upload_cleanup_failed"));
 });
 
