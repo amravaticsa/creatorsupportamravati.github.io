@@ -1075,9 +1075,11 @@ async function handle(req,env){
   const project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectId).first();
   if(!project)return bad("Project not found.",404);
   if(a.role==="client"&&project.client_id!==a.id)return bad("You cannot upload to this project.",403);
+  let assignmentId=null;
   if(a.role==="editor"){
    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
    if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
+   assignmentId=assignment.id;
   }
   const size=Number(req.headers.get("content-length")||0),mime=txt(req.headers.get("content-type"),100).split(";")[0].toLowerCase();
   if(!size||size>90*1024*1024)return bad("File must include Content-Length and be 90 MB or smaller for this staging uploader.",413);
@@ -1103,7 +1105,11 @@ async function handle(req,env){
    await env.MEDIA.delete(key);
    return bad("Uploaded byte count does not match Content-Length. Please retry the upload.",400,"content_length_mismatch");
   }
-  await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) VALUES(?,?,?,?,?,?,?,'assigned_editor')").bind(fileId,projectId,a.id,key,name,mime,actualSize).run();
+  const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision'))) OR ?='admin')").bind(fileId,a.id,key,name,mime,actualSize,projectId,a.role,a.id,a.role,assignmentId,a.id,a.role).run();
+  if(Number(saved.meta?.changes||0)!==1){
+   await env.MEDIA.delete(key);
+   return bad("Project access changed while the file was uploading. The file was discarded; please refresh and retry.",403,"project_upload_access_changed");
+  }
   await log(env,a.id,"project_file_uploaded","project_file",fileId,{project_id:projectId,size_bytes:size,mime_type:mime});
   return out({ok:true,file_id:fileId,filename:name,size_bytes:size,status:"stored_privately"},201);
  }
