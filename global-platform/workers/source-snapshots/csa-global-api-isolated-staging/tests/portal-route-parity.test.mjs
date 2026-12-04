@@ -132,7 +132,9 @@ test("isolated Worker serializes multipart part uploads against completion and a
   assert.match(actions, /status='aborted' WHERE id=\? AND status='open' AND active_parts=0/);
 });
 
-test("isolated Worker claims expired multipart sessions before storage abort", () => {
-  assert.match(api, /SET status='aborted' WHERE id=\? AND status='open' AND expires_at<=\?/);
+test("isolated Worker defers expired multipart cleanup while live part reservations remain", () => {
+  assert.match(api, /await clearExpiredMultipartPartLocks\(env,session\.id,now\)/);
+  assert.match(api, /SET status='aborted',active_parts=0 WHERE id=\? AND status='open' AND expires_at<=\? AND active_parts=0 AND NOT EXISTS\(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=\?\)/);
+  assert.match(api, /deferred\+\+/);
   assert.match(api, /multipart_cleanup_abort_failed/);
 });
