@@ -148,6 +148,9 @@ jobs:
       - name: Execute multipart part-lock migration on disposable SQLite
         run: python3 global-platform/scripts/test-multipart-part-lock-migration.py
 
+      - name: Test isolated Global API deployed header and path normalization guards
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/deployed-worker-regression.test.mjs
+
       - name: Check Super Admin Worker JavaScript syntax
         run: node --input-type=module --check < global-platform/workers/source-snapshots/csa-superadmin-isolated-staging/worker.js
 
