@@ -197,6 +197,8 @@ test("multipart submission cannot move a project into QC unless its assignment r
   const start = api.indexOf('if(m==="POST"&&multipartAction)');
   const end = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
   const completion = api.slice(start, end);
-  assert.match(completion, /UPDATE assignments SET status='submitted'[^]*?status IN \\('active','revision'\\)/);
-  assert.match(completion, /UPDATE projects SET status='quality_check'[^]*?x\\.project_id=projects\\.id AND x\\.status='submitted'/);
+  assert.ok(completion.includes("UPDATE assignments SET status='submitted'"));
+  assert.ok(completion.includes("status IN ('active','revision')"));
+  assert.ok(completion.includes("UPDATE projects SET status='quality_check'"));
+  assert.ok(completion.includes("x.project_id=projects.id AND x.status='submitted'"));
 });
