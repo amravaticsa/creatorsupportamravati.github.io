@@ -2094,7 +2094,7 @@ export default {async scheduled(controller,env){
  const id=crypto.randomUUID(),started=new Date().toISOString();
  await env.DB.prepare("INSERT INTO multipart_cleanup_runs(id,started_at,status) VALUES(?,?,'running')").bind(id,started).run();
  try{
-  const result=await cleanupExpiredMultipartUploads(env);await cleanupExpiredEditorSessions(env);const finished=new Date().toISOString(),status=result.failed?"partial":"success";
+  const result=await cleanupExpiredMultipartUploads(env);await cleanupExpiredEditorSessions(env);const finished=new Date().toISOString(),status=result.failed||result.deferred?"partial":"success";
   await env.DB.prepare("UPDATE multipart_cleanup_runs SET finished_at=?,status=?,checked=?,aborted=?,failed=? WHERE id=?").bind(finished,status,result.checked,result.aborted,result.failed,id).run();
  }catch(error){
   const message=String(error?.message||"Cleanup failed").slice(0,500);
