@@ -1117,9 +1117,15 @@ async function handle(req,env){
    await env.MEDIA.delete(key);
    return bad("Uploaded byte count does not match Content-Length. Please retry the upload.",400,"content_length_mismatch");
   }
-  const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision'))) OR ?='admin')").bind(fileId,a.id,key,name,mime,actualSize,projectId,a.role,a.id,a.role,assignmentId,a.id,a.role).run();
+  let saved;
+  try{
+   saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision'))) OR ?='admin')").bind(fileId,a.id,key,name,mime,actualSize,projectId,a.role,a.id,a.role,assignmentId,a.id,a.role).run();
+  }catch(error){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"project_upload_orphan_cleanup_failed",project_id:projectId,file_id:fileId,error:String(cleanupError?.message||cleanupError)}));}
+   throw error;
+  }
   if(Number(saved.meta?.changes||0)!==1){
-   await env.MEDIA.delete(key);
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"project_upload_orphan_cleanup_failed",project_id:projectId,file_id:fileId,error:String(cleanupError?.message||cleanupError)}));}
    return bad("Project access changed while the file was uploading. The file was discarded; please refresh and retry.",403,"project_upload_access_changed");
   }
   await log(env,a.id,"project_file_uploaded","project_file",fileId,{project_id:projectId,size_bytes:size,mime_type:mime});
