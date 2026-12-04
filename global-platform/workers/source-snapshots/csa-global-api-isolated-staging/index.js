@@ -866,7 +866,7 @@ async function handle(req,env){
    if(!project)return bad("Project not found.",404);
    if(a.role==="client"&&project.client_id!==a.id)return bad("You cannot upload to this project.",403);
    if(a.role==="editor"){
-    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(projectId,a.id).first();
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
     if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
    }
    key="projects/"+projectId+"/source/"+uid("file")+"/"+name;
@@ -1075,7 +1075,7 @@ async function handle(req,env){
   if(!project)return bad("Project not found.",404);
   if(a.role==="client"&&project.client_id!==a.id)return bad("You cannot upload to this project.",403);
   if(a.role==="editor"){
-   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(projectId,a.id).first();
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
    if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
   }
   const size=Number(req.headers.get("content-length")||0),mime=txt(req.headers.get("content-type"),100).split(";")[0].toLowerCase();
