@@ -201,4 +201,7 @@ test("multipart submission cannot move a project into QC unless its assignment r
   assert.ok(completion.includes("status IN ('active','revision')"));
   assert.ok(completion.includes("UPDATE projects SET status='quality_check'"));
   assert.ok(completion.includes("x.project_id=projects.id AND x.status='submitted'"));
+  assert.ok(completion.includes("s.id=? AND s.assignment_id=? AND x.project_id=projects.id"));
+  assert.ok(completion.includes("status IN ('assigned','in_progress','revision')"));
+  assert.ok(completion.includes("p.id=x.project_id AND p.status IN ('assigned','in_progress','revision')"));
 });
