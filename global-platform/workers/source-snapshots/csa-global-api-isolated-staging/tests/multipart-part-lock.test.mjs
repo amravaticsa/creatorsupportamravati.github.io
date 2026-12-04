@@ -11,7 +11,7 @@ test("same multipart part number is guarded by a unique leased reservation", () 
 });
 
 test("part reservation and active_parts increment are committed in one D1 batch", () => {
-  const part = source.slice(source.indexOf("multipart_part_in_progress"), source.indexOf('if(m==="POST"&&multipartAction)'));
+  const part = source.slice(source.indexOf('if(m==="PUT"&&multipartPart)'), source.indexOf('if(m==="POST"&&multipartAction)'));
   assert.match(part, /const reservation=await env\.DB\.batch\(\[/);
   assert.match(part, /INSERT INTO multipart_upload_part_locks[\s\S]*?ON CONFLICT\(session_id,part_number\)/);
   assert.match(part, /UPDATE multipart_upload_sessions SET active_parts=active_parts\+1[\s\S]*?EXISTS\(SELECT 1 FROM multipart_upload_part_locks/);
@@ -23,7 +23,7 @@ test("completion and abort cannot pass while a part reservation exists", () => {
 });
 
 test("part lock release and active counter decrement are token-scoped in one D1 batch", () => {
-  const part = source.slice(source.indexOf("multipart_part_in_progress"), source.indexOf('if(m==="POST"&&multipartAction)'));
+  const part = source.slice(source.indexOf('if(m==="PUT"&&multipartPart)'), source.indexOf('if(m==="POST"&&multipartAction)'));
   assert.match(part, /UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=\? AND EXISTS/);
   assert.match(part, /DELETE FROM multipart_upload_part_locks WHERE session_id=\? AND part_number=\? AND lease_token=\?/);
 });
