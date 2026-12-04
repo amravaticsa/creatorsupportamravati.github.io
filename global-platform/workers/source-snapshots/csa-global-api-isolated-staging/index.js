@@ -1248,11 +1248,15 @@ async function handle(req,env){
   if(!["approved","changes_requested","rejected"].includes(status))return bad("Invalid QC decision.");
   const sub=await env.DB.prepare("SELECT s.id,s.assignment_id,a.project_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id WHERE s.id=? AND s.qc_status='pending'").bind(qc[1]).first();
   if(!sub)return bad("Submission is not awaiting QC.",409);
-  await env.DB.batch([
-   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=?").bind(status,qc[1]),
-   env.DB.prepare("UPDATE assignments SET status=? WHERE id=?").bind(status==="approved"?"approved":status==="changes_requested"?"revision":"active",sub.assignment_id),
-   env.DB.prepare("UPDATE projects SET status=?,client_visible_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status==="approved"?"client_review":status==="changes_requested"?"revision":"in_progress",status==="approved"?"reviewing":"in_progress",sub.project_id)
+  const assignmentStatus=status==="approved"?"approved":status==="changes_requested"?"revision":"active";
+  const projectStatus=status==="approved"?"client_review":status==="changes_requested"?"revision":"in_progress";
+  const clientVisibleStatus=status==="approved"?"reviewing":"in_progress";
+  const results=await env.DB.batch([
+   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=? AND qc_status='pending' AND EXISTS(SELECT 1 FROM assignments x JOIN projects p ON p.id=x.project_id WHERE x.id=work_submissions.assignment_id AND x.status='submitted')").bind(status,qc[1]),
+   env.DB.prepare("UPDATE assignments SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.id=? AND s.assignment_id=assignments.id AND s.qc_status=?)").bind(assignmentStatus,sub.assignment_id,qc[1],status),
+   env.DB.prepare("UPDATE projects SET status=?,client_visible_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id AND s.qc_status=? AND x.status=?)").bind(projectStatus,clientVisibleStatus,sub.project_id,qc[1],status,assignmentStatus)
   ]);
+  if(Number(results?.[0]?.meta?.changes||0)!==1||Number(results?.[1]?.meta?.changes||0)!==1||Number(results?.[2]?.meta?.changes||0)!==1)return bad("QC review state changed before all workflow records could be updated. Refresh the submission before retrying.",409,"qc_review_conflict");
   if(status==="approved")await env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),handled_by=? WHERE assignment_id=? AND status IN ('open','in_progress')").bind(a.id,sub.assignment_id).run();
   await log(env,a.id,"quality_review_completed","submission",qc[1],{status});
   return out({ok:true,status});
