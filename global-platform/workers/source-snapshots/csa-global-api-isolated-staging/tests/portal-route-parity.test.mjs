@@ -175,3 +175,17 @@ test("client approval gates assignment completion and payout creation on project
   assert.match(route, /approvalResults\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(approvalResults\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1/);
   assert.match(route, /client_approval_conflict/);
 });
+
+test("new editor project-source uploads are frozen outside active or revision assignments", () => {
+  const create = api.indexOf('if(m==="POST"&&p==="/v1/uploads/multipart")');
+  const complete = api.indexOf('if(m==="POST"&&multipartAction)');
+  const direct = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")&&p.endsWith("/files"))');
+  assert.ok(create >= 0 && complete > create && direct > complete, "project file upload routes must exist");
+  const createRoute = api.slice(create, complete);
+  const directRoute = api.slice(direct, api.indexOf("const projectFiles=p.match(", direct));
+  assert.match(createRoute, /assignments WHERE project_id=\? AND editor_id=\? AND status IN \('active','revision'\)/);
+  assert.match(directRoute, /assignments WHERE project_id=\? AND editor_id=\? AND status IN \('active','revision'\)/);
+  const completeRoute = api.slice(complete, direct);
+  assert.match(completeRoute, /assignments WHERE project_id=\? AND editor_id=\? AND status IN \('active','submitted','quality_check','revision'\)/);
+  assert.match(completeRoute, /x\.status IN \('active','submitted','quality_check','revision'\)/);
+});
