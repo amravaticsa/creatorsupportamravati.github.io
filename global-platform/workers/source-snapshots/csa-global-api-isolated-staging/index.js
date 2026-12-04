@@ -868,6 +868,7 @@ async function handle(req,env){
    if(a.role==="editor"){
     const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
     if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
+    assignmentId=assignment.id;
    }
    key="projects/"+projectId+"/source/"+uid("file")+"/"+name;
   }else{
@@ -1019,8 +1020,8 @@ async function handle(req,env){
    if(!project)return bad("Project no longer exists.",404);
    if(a.role==="client"&&project.client_id!==a.id)return bad("You no longer have access to this project.",403);
    if(a.role==="editor"){
-    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(session.project_id,a.id).first();
-    if(!assignment)return bad("Your project assignment is no longer active.",403);
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(session.assignment_id,session.project_id,a.id).first();
+    if(!assignment)return bad("The original project assignment is no longer eligible to finish this upload.",403);
    }
   }else{
    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(session.assignment_id,a.id).first();
@@ -1051,7 +1052,7 @@ async function handle(req,env){
   try{
    if(session.purpose==="project_file"){
     const fileId=uid("file");
-    const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','submitted','quality_check','revision'))))").bind(fileId,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes,session.project_id,a.role,a.id,a.role,a.id).run();
+    const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','submitted','quality_check','revision','approved','completed'))))").bind(fileId,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes,session.project_id,a.role,a.id,a.role,session.assignment_id,a.id).run();
     if(Number(saved.meta?.changes||0)!==1)throw new Error("multipart_project_access_changed");
    }else{
     const submissionId=uid("sub");
