@@ -1157,12 +1157,13 @@ async function handle(req,env){
    
    const seq=await env.DB.prepare("SELECT COALESCE(MAX(request_number),0)+1 AS n FROM client_revision_requests WHERE project_id=?").bind(project.id).first(),requestId=uid("crv"),requestNumber=Number(seq?.n||1);
    try{
-    await env.DB.batch([
-     env.DB.prepare("INSERT INTO client_revision_requests(id,project_id,assignment_id,submission_id,client_id,request_number,notes,status) VALUES(?,?,?,?,?,?,?,'open')").bind(requestId,project.id,latest.assignment_id,latest.submission_id,a.id,requestNumber,note),
-     env.DB.prepare("UPDATE work_submissions SET qc_status='changes_requested' WHERE id=? AND qc_status='approved'").bind(latest.submission_id),
-     env.DB.prepare("UPDATE assignments SET status='revision' WHERE id=? AND status='approved'").bind(latest.assignment_id),
-     env.DB.prepare("UPDATE projects SET status='revision',client_visible_status='revision',client_approved_at=NULL,client_approved_by=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review'").bind(project.id)
+    const results=await env.DB.batch([
+     env.DB.prepare("INSERT INTO client_revision_requests(id,project_id,assignment_id,submission_id,client_id,request_number,notes,status) SELECT ?,?,?,?,?,?,?,'open' WHERE EXISTS(SELECT 1 FROM projects WHERE id=? AND client_id=? AND status='client_review') AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.qc_status='approved' AND x.id=? AND x.status='approved')").bind(requestId,project.id,latest.assignment_id,latest.submission_id,a.id,requestNumber,note,project.id,a.id,latest.submission_id,latest.assignment_id),
+     env.DB.prepare("UPDATE work_submissions SET qc_status='changes_requested' WHERE id=? AND qc_status='approved' AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?)").bind(latest.submission_id,requestId),
+     env.DB.prepare("UPDATE assignments SET status='revision' WHERE id=? AND status='approved' AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.id=? AND s.assignment_id=assignments.id AND s.qc_status='changes_requested') AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?)").bind(latest.assignment_id,latest.submission_id,requestId),
+     env.DB.prepare("UPDATE projects SET status='revision',client_visible_status='revision',client_approved_at=NULL,client_approved_by=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review' AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?) AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.qc_status='changes_requested' AND x.status='revision')").bind(project.id,requestId,latest.submission_id)
     ]);
+    if(results.some((r)=>Number(r?.meta?.changes||0)!==1))return bad("The delivery or project state changed before the revision request could be applied. Refresh and retry.",409,"client_revision_conflict");
    }catch(error){return bad("Revision request could not be recorded; refresh the project and retry.",409,"client_revision_conflict");}
    await log(env,a.id,"client_revision_requested","project",project.id,{assignment_id:latest.assignment_id,submission_id:latest.submission_id,request_number:requestNumber,notes:note});
    return out({ok:true,status:"revision_requested",revision_request_id:requestId,request_number:requestNumber,remaining_revisions:Math.max(0,included-used-1)});
@@ -1187,12 +1188,13 @@ async function handle(req,env){
   const existingPayout=await env.DB.prepare("SELECT id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
   if(existingPayout?.status==="cancelled")return bad("The payout for this offer was cancelled; Finance must review before completing the project.",409,"payout_cancelled");
   const payoutId=existingPayout?.id||uid("pyo");
-  await env.DB.batch([
-   env.DB.prepare("UPDATE projects SET status='completed',client_visible_status='completed',client_approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),client_approved_by=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review'").bind(a.id,project.id),
-   env.DB.prepare("UPDATE assignments SET status='completed' WHERE id=? AND status='approved'").bind(latest.assignment_id),
-   env.DB.prepare("INSERT OR IGNORE INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by,note) VALUES(?,?,?,?,?,?,'pending_approval',?,?)").bind(payoutId,latest.offer_id,project.id,latest.editor_id,latest.proposed_fee_minor,latest.fee_currency,a.id,"Created after client approval and full quote payment."),
-   env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE project_id=? AND status IN ('open','in_progress')").bind(project.id)
+  const approvalResults=await env.DB.batch([
+   env.DB.prepare("UPDATE projects SET status='completed',client_visible_status='completed',client_approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),client_approved_by=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review' AND EXISTS(SELECT 1 FROM assignments x JOIN project_offers o ON o.id=x.offer_id WHERE x.id=? AND x.status='approved' AND o.status='assigned')").bind(a.id,project.id,latest.assignment_id),
+   env.DB.prepare("UPDATE assignments SET status='completed' WHERE id=? AND status='approved' AND EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed')").bind(latest.assignment_id,project.id),
+   env.DB.prepare("INSERT OR IGNORE INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by,note) SELECT ?,?,?,?,?,?,'pending_approval',?,? WHERE EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed') AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND status='completed')").bind(payoutId,latest.offer_id,project.id,latest.editor_id,latest.proposed_fee_minor,latest.fee_currency,a.id,"Created after client approval and full quote payment.",project.id,latest.assignment_id),
+   env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE project_id=? AND status IN ('open','in_progress') AND EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed')").bind(project.id,project.id)
   ]);
+  if(Number(approvalResults?.[0]?.meta?.changes||0)!==1||Number(approvalResults?.[1]?.meta?.changes||0)!==1)return bad("The project approval state changed before all workflow records could be updated. Refresh the project.",409,"client_approval_conflict");
   const payout=await env.DB.prepare("SELECT id,amount_minor,currency,status FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
   if(!payout)return bad("Project approval succeeded but payout creation needs Finance reconciliation.",500,"payout_creation_failed");
   await log(env,a.id,"client_project_approved","project",project.id,{quote_id:quote.id,assignment_id:latest.assignment_id,payout_id:payout.id,paid_minor:paid});
