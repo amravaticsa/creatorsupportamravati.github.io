@@ -205,6 +205,25 @@ test("new editor project-source uploads are frozen outside active or revision as
 });
 
 
+test("direct editor submissions enforce streamed size, assignment state and cleanup on finalization conflicts", () => {
+  const start = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/assignments/")&&p.endsWith("/submissions")){');
+  const end = api.indexOf('if(m==="GET"&&p==="/v1/admin/submissions/pending")', start);
+  assert.ok(start >= 0 && end > start, "direct editor submission route must exist");
+  const route = api.slice(start, end);
+  assert.ok(route.includes("actualSize+=chunk.byteLength"));
+  assert.ok(route.includes("actualSize>90*1024*1024"));
+  assert.ok(route.includes("if(actualSize!==size)"));
+  assert.ok(route.includes("p.status IN ('assigned','in_progress','revision')"));
+  assert.ok(route.includes("INSERT INTO work_submissions") && route.includes("SELECT ?,a.id"));
+  assert.ok(route.includes("x.status IN ('active','revision')"));
+  assert.ok(route.includes("UPDATE assignments SET status='submitted'") && route.includes("EXISTS(SELECT 1 FROM work_submissions"));
+  assert.ok(route.includes("UPDATE projects SET status='quality_check'") && route.includes("x.status='submitted'"));
+  assert.ok(route.includes("submission_workflow_state_changed"));
+  assert.ok(route.includes("DELETE FROM work_submissions WHERE id=?"));
+  assert.ok(route.includes("env.MEDIA.delete(key)"));
+  assert.ok(route.includes("submission_upload_cleanup_failed"));
+});
+
 test("multipart submission cannot move a project into QC unless its assignment reached submitted", () => {
   const start = api.indexOf('if(m==="POST"&&multipartAction)');
   const end = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
