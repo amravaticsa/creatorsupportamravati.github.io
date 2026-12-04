@@ -44,3 +44,7 @@ test("expired-session cleanup cannot abort while live part locks or active count
   assert.match(cleanup, /deferred\+\+/);
   assert.match(cleanup, /deferred,failed/);
 });
+
+test("scheduled cleanup reports deferred live multipart sessions as partial, not success", () => {
+  assert.match(source, /status=result\.failed\|\|result\.deferred\?"partial":"success"/);
+});
