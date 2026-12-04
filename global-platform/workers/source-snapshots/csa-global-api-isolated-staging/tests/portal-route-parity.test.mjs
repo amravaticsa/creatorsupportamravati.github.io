@@ -215,7 +215,7 @@ test("direct editor submissions enforce streamed size, assignment state and clea
   assert.ok(route.includes("if(actualSize!==size)"));
   assert.ok(route.includes("p.status IN ('assigned','in_progress','revision')"));
   assert.ok(route.includes("INSERT INTO work_submissions") && route.includes("SELECT ?,a.id"));
-  assert.ok(route.includes("x.status IN ('active','revision')"));
+  assert.ok(route.includes("a.status IN ('active','revision')"));
   assert.ok(route.includes("UPDATE assignments SET status='submitted'") && route.includes("EXISTS(SELECT 1 FROM work_submissions"));
   assert.ok(route.includes("UPDATE projects SET status='quality_check'") && route.includes("x.status='submitted'"));
   assert.ok(route.includes("submission_workflow_state_changed"));
