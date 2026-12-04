@@ -194,6 +194,11 @@ test("new editor project-source uploads are frozen outside active or revision as
   assert.match(completeRoute, /assignments WHERE id=\? AND project_id=\? AND editor_id=\? AND status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
   assert.match(completeRoute, /x\.id=\? AND x\.project_id=p\.id AND x\.editor_id=\? AND x\.status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
   assert.match(completeRoute, /session\.assignment_id/);
+  const partStart = api.indexOf('if(m==="PUT"&&multipartPart)');
+  const partRoute = api.slice(partStart, complete);
+  assert.ok(partRoute.includes("projects WHERE id=? AND client_id=?"));
+  assert.ok(partRoute.includes("assignments WHERE id=? AND project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')"));
+  assert.ok(partRoute.includes("assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')"));
 });
 
 
