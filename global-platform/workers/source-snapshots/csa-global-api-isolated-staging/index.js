@@ -1263,6 +1263,7 @@ async function handle(req,env){
   }));
   try{await env.MEDIA.put(key,limitedBody,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});}
   catch(error){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
    if(String(error?.message||"").includes("upload_too_large"))return bad("Actual submission size exceeds the 90 MB staging limit.",413,"file_too_large");
    throw error;
   }
