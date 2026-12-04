@@ -20,7 +20,7 @@ test("staff cannot download project files or QC submissions without project/depa
   const route = source.slice(start, end);
   assert.ok(route.includes('user(req,env,["client","editor","admin"])'), "file route must exclude staff");
   assert.ok(!route.includes('a.role==="staff"'), "staff must not receive blanket file authorization");
-  assert.ok(route.includes('file.qc_status==="approved"'), "client QC approval gate must remain intact");
+  assert.ok(route.includes("canDownloadPrivateFile(a,file,eligibleAssignment)"), "file route must delegate to the tested access policy");
 });
 
 test("Global API denies the unscoped Staff role before route-specific authorization", () => {
