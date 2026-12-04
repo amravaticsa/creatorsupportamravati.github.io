@@ -1313,9 +1313,12 @@ async function handle(req,env){
   if(!file)file=await env.DB.prepare("SELECT s.id,a.project_id,s.submitted_by AS uploaded_by,s.r2_object_key,s.original_filename,s.mime_type,s.size_bytes,'admin_only' AS access_scope,p.client_id,'submission' AS kind,s.qc_status,a.editor_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id WHERE s.id=?").bind(fileMatch[1]).first();
   if(!file)return bad("File not found.",404);
   if(a.role==="admin"){if(!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);if(a.source_role!=="super_admin"){if(!a.source_admin_id)return bad("Department access is not configured for this admin.",403,"department_access_missing");const scope=await env.DB.prepare("SELECT 1 AS ok FROM project_department_routes dr JOIN global_admin_department_access da ON da.department_id=dr.department_id JOIN global_departments d ON d.id=dr.department_id WHERE dr.project_id=? AND da.source_admin_id=? AND d.status='active' LIMIT 1").bind(file.project_id,a.source_admin_id).first();if(!scope)return bad("This file belongs to a project outside your department access.",403,"department_scope_denied");}}
-  let allowed=a.role==="admin"||a.id===file.client_id||a.id===file.uploaded_by;
-  if(a.role==="editor"&&!allowed){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();allowed=!!assignment&&file.access_scope==="assigned_editor";}
-  if(a.role==="client"&&file.kind==="submission")allowed=allowed&&file.qc_status==="approved";
+  let allowed=a.role==="admin";
+  if(a.role==="client")allowed=a.id===file.client_id&&(file.kind!=="submission"||file.qc_status==="approved");
+  if(a.role==="editor"){
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();
+   allowed=!!assignment&&(file.kind==="submission"?file.editor_id===a.id:file.access_scope==="assigned_editor");
+  }
   if(!allowed)return bad("You do not have permission to access this file.",403);
   const legacyObject=file.r2_object_key.startsWith("legacyvideo/");
   const object=legacyObject?await env.LEGACY_VIDEO_BUCKET?.get(file.r2_object_key.slice("legacyvideo/".length)):await env.MEDIA?.get(file.r2_object_key);if(!object)return bad("Stored object is missing.",404);
