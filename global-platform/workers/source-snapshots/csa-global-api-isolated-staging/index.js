@@ -1059,7 +1059,7 @@ async function handle(req,env){
     const results=await env.DB.batch([
      env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,x.id,?,?,COALESCE((SELECT MAX(s.version_number)+1 FROM work_submissions s WHERE s.assignment_id=x.id),1),?,'pending',?,?,? FROM assignments x WHERE x.id=? AND x.editor_id=? AND x.status IN ('active','revision')").bind(submissionId,a.id,session.r2_object_key,session.notes,session.original_filename,session.mime_type,session.total_size_bytes,session.assignment_id,a.id),
      env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(session.assignment_id,a.id,submissionId,session.assignment_id),
-     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id)").bind(session.project_id,submissionId)
+     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id AND x.status='submitted')").bind(session.project_id,submissionId)
     ]);
     if(Number(results?.[0]?.meta?.changes||0)!==1||Number(results?.[1]?.meta?.changes||0)!==1||Number(results?.[2]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
    }
