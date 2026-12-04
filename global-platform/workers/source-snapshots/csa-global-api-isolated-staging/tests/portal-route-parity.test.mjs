@@ -138,3 +138,16 @@ test("isolated Worker defers expired multipart cleanup while live part reservati
   assert.match(api, /deferred\+\+/);
   assert.match(api, /multipart_cleanup_abort_failed/);
 });
+
+test("QC decisions use conditional state transitions and require all workflow rows to update", () => {
+  const start = api.indexOf("const qc=p.match(");
+  const end = api.indexOf('if(m==="GET"&&p==="/v1/admin/deposits/refunds/eligible")', start);
+  assert.ok(start >= 0 && end > start, "QC review route must exist");
+  const route = api.slice(start, end);
+  assert.match(route, /WHERE id=\? AND qc_status='pending' AND EXISTS\(SELECT 1 FROM assignments/);
+  assert.match(route, /WHERE id=\? AND status='submitted' AND EXISTS\(SELECT 1 FROM work_submissions/);
+  assert.match(route, /s\.qc_status=\? AND x\.status=\?/);
+  assert.match(route, /const results=await env\.DB\.batch\(\[/);
+  assert.match(route, /results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[2\]\?\.meta\?\.changes\|\|0\)!==1/);
+  assert.match(route, /qc_review_conflict/);
+});
