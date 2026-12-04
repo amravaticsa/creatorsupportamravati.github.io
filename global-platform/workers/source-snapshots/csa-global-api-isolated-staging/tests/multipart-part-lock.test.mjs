@@ -48,3 +48,13 @@ test("expired-session cleanup cannot abort while live part locks or active count
 test("scheduled cleanup reports deferred live multipart sessions as partial, not success", () => {
   assert.match(source, /status=result\.failed\|\|result\.deferred\?"partial":"success"/);
 });
+
+test("submission completion requires all three metadata state transitions to succeed", () => {
+  const start = source.indexOf('if(m==="POST"&&multipartAction)');
+  const end = source.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
+  const completion = source.slice(start, end);
+  assert.match(completion, /const results=await env\.DB\.batch\(\[/);
+  assert.match(completion, /results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[2\]\?\.meta\?\.changes\|\|0\)!==1/);
+  assert.match(completion, /multipart_assignment_state_changed/);
+  assert.match(completion, /UPDATE multipart_upload_sessions SET status='completed'[^]*?status='completing'/);
+});
