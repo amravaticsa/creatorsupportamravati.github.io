@@ -964,16 +964,12 @@ async function handle(req,env){
   const now=new Date().toISOString();
   await clearExpiredMultipartPartLocks(env,id,now);
   const leaseToken=uid("partlock"),leaseExpires=new Date(Date.now()+2*60*60*1000).toISOString();
-  const partLock=await env.DB.prepare("INSERT INTO multipart_upload_part_locks(session_id,part_number,lease_token,lease_expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM multipart_upload_sessions WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?) ON CONFLICT(session_id,part_number) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE multipart_upload_part_locks.lease_expires_at<=?").bind(id,partNumber,leaseToken,leaseExpires,id,a.id,now,now).run();
-  if(Number(partLock.meta?.changes||0)!==1)return bad("This file part is already being uploaded. Wait for it to finish before retrying.",409,"multipart_part_in_progress");
-  let reserved;
-  try{
-   reserved=await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?").bind(id,a.id,now).run();
-  }catch(e){
-   await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
-   throw e;
-  }
-  if(Number(reserved.meta?.changes||0)!==1){
+  const reservation=await env.DB.batch([
+   env.DB.prepare("INSERT INTO multipart_upload_part_locks(session_id,part_number,lease_token,lease_expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM multipart_upload_sessions WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?) ON CONFLICT(session_id,part_number) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE multipart_upload_part_locks.lease_expires_at<=?").bind(id,partNumber,leaseToken,leaseExpires,id,a.id,now,now),
+   env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>? AND EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?)").bind(id,a.id,now,id,partNumber,leaseToken)
+  ]);
+  if(Number(reservation[0]?.meta?.changes||0)!==1)return bad("This file part is already being uploaded. Wait for it to finish before retrying.",409,"multipart_part_in_progress");
+  if(Number(reservation[1]?.meta?.changes||0)!==1){
    await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
    return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
   }
