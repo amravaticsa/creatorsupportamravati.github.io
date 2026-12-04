@@ -146,6 +146,7 @@ test("QC decisions use conditional state transitions and require all workflow ro
   const route = api.slice(start, end);
   assert.match(route, /WHERE id=\? AND qc_status='pending' AND EXISTS\(SELECT 1 FROM assignments/);
   assert.match(route, /WHERE id=\? AND status='submitted' AND EXISTS\(SELECT 1 FROM work_submissions/);
+  assert.match(route, /p\.status IN \('quality_check','assigned','in_progress','revision'\)/);
   assert.match(route, /s\.qc_status=\? AND x\.status=\?/);
   assert.match(route, /const results=await env\.DB\.batch\(\[/);
   assert.match(route, /results\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(results\?\.\[2\]\?\.meta\?\.changes\|\|0\)!==1/);
