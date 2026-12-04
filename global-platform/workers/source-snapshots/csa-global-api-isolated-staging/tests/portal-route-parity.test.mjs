@@ -186,9 +186,10 @@ test("new editor project-source uploads are frozen outside active or revision as
   assert.match(createRoute, /assignments WHERE project_id=\? AND editor_id=\? AND status IN \('active','revision'\)/);
   assert.match(createRoute, /assignmentId=assignment\.id/);
   assert.match(directRoute, /assignments WHERE project_id=\? AND editor_id=\? AND status IN \('active','revision'\)/);
-  assert.match(directRoute, /INSERT INTO project_files[^]*?SELECT \\?,p\\.id[^]*?x\\.id=\\? AND x\\.project_id=p\\.id AND x\\.editor_id=\\? AND x\\.status IN/);
-  assert.match(directRoute, /saved\\.meta\\?\\.changes/);
-  assert.match(directRoute, /env\\.MEDIA\\.delete\\(key\\)/);
+  assert.ok(directRoute.includes("INSERT INTO project_files") && directRoute.includes("SELECT ?,p.id"));
+  assert.ok(directRoute.includes("x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision')"));
+  assert.ok(directRoute.includes("saved.meta?.changes"));
+  assert.ok(directRoute.includes("env.MEDIA.delete(key)"));
   const completeRoute = api.slice(complete, direct);
   assert.match(completeRoute, /assignments WHERE id=\? AND project_id=\? AND editor_id=\? AND status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
   assert.match(completeRoute, /x\.id=\? AND x\.project_id=p\.id AND x\.editor_id=\? AND x\.status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
