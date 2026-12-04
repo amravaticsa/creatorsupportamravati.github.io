@@ -191,3 +191,12 @@ test("new editor project-source uploads are frozen outside active or revision as
   assert.match(completeRoute, /x\.id=\? AND x\.project_id=p\.id AND x\.editor_id=\? AND x\.status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
   assert.match(completeRoute, /session\.assignment_id/);
 });
+
+
+test("multipart submission cannot move a project into QC unless its assignment reached submitted", () => {
+  const start = api.indexOf('if(m==="POST"&&multipartAction)');
+  const end = api.indexOf('if(m==="PUT"&&p.startsWith("/v1/projects/")', start);
+  const completion = api.slice(start, end);
+  assert.match(completion, /UPDATE assignments SET status='submitted'[^]*?status IN \\('active','revision'\\)/);
+  assert.match(completion, /UPDATE projects SET status='quality_check'[^]*?x\\.project_id=projects\\.id AND x\\.status='submitted'/);
+});
