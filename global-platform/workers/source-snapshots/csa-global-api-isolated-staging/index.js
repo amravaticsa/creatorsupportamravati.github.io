@@ -1060,7 +1060,7 @@ async function handle(req,env){
      env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(session.assignment_id,a.id,submissionId,session.assignment_id),
      env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id)").bind(session.project_id,submissionId)
     ]);
-    if(Number(results?.[0]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
+    if(Number(results?.[0]?.meta?.changes||0)!==1||Number(results?.[1]?.meta?.changes||0)!==1||Number(results?.[2]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
    }
    const marked=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completed',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='completing'").bind(id).run();
    if(Number(marked.meta?.changes||0)!==1)throw new Error("multipart_session_state_changed");
