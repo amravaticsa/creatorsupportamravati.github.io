@@ -190,6 +190,8 @@ test("new editor project-source uploads are frozen outside active or revision as
   assert.ok(directRoute.includes("x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision')"));
   assert.ok(directRoute.includes("saved.meta?.changes"));
   assert.ok(directRoute.includes("env.MEDIA.delete(key)"));
+  assert.match(directRoute, /catch\(error\)\{[\s\S]*?env\.MEDIA\.delete\(key\)/);
+  assert.ok(directRoute.includes("project_upload_orphan_cleanup_failed"), "metadata write failures must attempt R2 cleanup and log cleanup failures");
   const completeRoute = api.slice(complete, direct);
   assert.match(completeRoute, /assignments WHERE id=\? AND project_id=\? AND editor_id=\? AND status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
   assert.match(completeRoute, /x\.id=\? AND x\.project_id=p\.id AND x\.editor_id=\? AND x\.status IN \('active','submitted','quality_check','revision','approved','completed'\)/);
