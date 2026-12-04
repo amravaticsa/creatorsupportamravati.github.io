@@ -966,6 +966,18 @@ async function handle(req,env){
   if(!session)return bad("Upload session not found.",404);
   if(session.uploaded_by!==a.id)return bad("This upload session belongs to another account.",403);
   if(session.status!=="open"||new Date(session.expires_at).getTime()<Date.now())return bad("Upload session is not active or has expired.",410);
+  if(session.purpose==="project_file"){
+   if(a.role==="client"){
+    const project=await env.DB.prepare("SELECT id FROM projects WHERE id=? AND client_id=?").bind(session.project_id,a.id).first();
+    if(!project)return bad("You no longer have access to this project.",403);
+   }else{
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(session.assignment_id,session.project_id,a.id).first();
+    if(!assignment)return bad("The original project assignment is no longer eligible to upload this file.",403);
+   }
+  }else{
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(session.assignment_id,a.id).first();
+   if(!assignment)return bad("Assignment is no longer active for submission.",403);
+  }
   if(!Number.isInteger(partNumber)||partNumber<1||partNumber>session.expected_parts)return bad("Invalid part number.");
   const expected=Math.min(session.part_size_bytes,session.total_size_bytes-(partNumber-1)*session.part_size_bytes);
   const declared=Number(req.headers.get("content-length")||0);if(declared&&declared!==expected)return bad("Part Content-Length does not match the expected chunk size.",400,"part_size_mismatch");
