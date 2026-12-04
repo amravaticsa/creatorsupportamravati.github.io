@@ -10,6 +10,13 @@ test("same multipart part number is guarded by a unique leased reservation", () 
   assert.match(source, /lease_expires_at<=\?/);
 });
 
+test("part reservation and active_parts increment are committed in one D1 batch", () => {
+  const part = source.slice(source.indexOf("multipart_part_in_progress"), source.indexOf('if(m==="POST"&&multipartAction)'));
+  assert.match(part, /const reservation=await env\.DB\.batch\(\[/);
+  assert.match(part, /INSERT INTO multipart_upload_part_locks[\s\S]*?ON CONFLICT\(session_id,part_number\)/);
+  assert.match(part, /UPDATE multipart_upload_sessions SET active_parts=active_parts\+1[\s\S]*?EXISTS\(SELECT 1 FROM multipart_upload_part_locks/);
+});
+
 test("completion and abort cannot pass while a part reservation exists", () => {
   assert.match(source, /status='aborted' WHERE id=\? AND status='open' AND active_parts=0 AND NOT EXISTS\(SELECT 1 FROM multipart_upload_part_locks/);
   assert.match(source, /status='completing' WHERE id=\? AND status='open' AND active_parts=0 AND NOT EXISTS\(SELECT 1 FROM multipart_upload_part_locks/);
