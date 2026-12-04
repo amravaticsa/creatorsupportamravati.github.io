@@ -128,7 +128,7 @@ jobs:
       - name: Test safe API migration routing and rollback gate
         run: node --test global-platform/tests/api-migration-routing.test.mjs
 
-      - name: Test isolated Global API client delivery and editor history route guards
+      - name: Test isolated Global API client delivery, editor history and upload lifecycle guards
         run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/portal-route-parity.test.mjs
 
       - name: Test isolated Global API legacy bridge
