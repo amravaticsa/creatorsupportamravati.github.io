@@ -1,4 +1,4 @@
-const H={"content-type":"application/json; charset=utf-8","cache-control":"no-store"};
+const H={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow, noarchive"};
 const out=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:H});
 const bad=(message,status=400,code="bad_request")=>out({ok:false,error:{code,message}},status);
 const uid=(p)=>p+"_"+crypto.randomUUID().replaceAll("-","");
@@ -30,7 +30,7 @@ const GLOBAL_ROLE_PERMISSIONS={
  support_admin:["support.manage"]
 };
 function adminPermissionFor(req){
- const p=new URL(req.url).pathname.replace(/\/$/,""),m=req.method;
+ const p=new URL(req.url).pathname.replace(/\/+$/,""),m=req.method;
  if(/^\/v1\/files\/[\w-]+$/.test(p))return null;
  if(m==="GET"&&["/v1/admin/submissions/pending","/v1/admin/offers/ready"].includes(p))return "projects.manage";
  if(m==="GET"&&p==="/v1/admin/tenders")return "projects.manage";
@@ -146,7 +146,7 @@ async function rateLimit(env,req,scope,limit,windowSeconds=60){
  return {allowed:hits<=limit,retryAfter:Math.max(1,windowStart+windowSeconds-now)};
 }
 async function handle(req,env){
- const u=new URL(req.url),p=u.pathname.replace(/\/$/,""),m=req.method;
+ const u=new URL(req.url),p=u.pathname.replace(/\/+$/,""),m=req.method;
  // IP-based abuse controls for unauthenticated entry points and expensive upload routes.
  let policy=null;
  if(m==="POST"&&p==="/v1/auth/editor-password")policy={scope:"editor-password-login",limit:8,window:300};
