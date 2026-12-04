@@ -1245,22 +1245,46 @@ async function handle(req,env){
  if(m==="PUT"&&p.startsWith("/v1/assignments/")&&p.endsWith("/submissions")){
   if(!env.MEDIA)return bad("Private media storage is not configured.",503);
   const assignmentId=p.split("/")[3],a=await user(req,env,["editor"]);
-  const assignment=await env.DB.prepare("SELECT id,project_id,status FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(assignmentId,a.id).first();
-  if(!assignment)return bad("Assignment is not active for this editor.",403);
+  const assignment=await env.DB.prepare("SELECT a.id,a.project_id,a.status,p.status AS project_status FROM assignments a JOIN projects p ON p.id=a.project_id WHERE a.id=? AND a.editor_id=? AND a.status IN ('active','revision') AND p.status IN ('assigned','in_progress','revision')").bind(assignmentId,a.id).first();
+  if(!assignment)return bad("Assignment or project is not active for this editor.",403);
   const size=Number(req.headers.get("content-length")||0),mime=txt(req.headers.get("content-type"),100).split(";")[0].toLowerCase();
-  if(!size||size>90*1024*1024)return bad("Submission must be 90 MB or smaller in this staging uploader.",413);
+  if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024)return bad("Submission must include a valid Content-Length and be 90 MB or smaller in this staging uploader.",413);
   const allowed=["video/mp4","video/quicktime","video/x-matroska","audio/mpeg","audio/wav","audio/x-wav","image/jpeg","image/png","application/pdf","application/zip","application/octet-stream"];
   if(!allowed.includes(mime))return bad("Submission file type is not allowed.",415);
   const last=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS n FROM work_submissions WHERE assignment_id=?").bind(assignmentId).first(),version=Number(last.n)+1;
-  const rawName=txt(req.headers.get("x-file-name"),180)||"submission.bin",name=rawName.split(/[\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,140)||"submission.bin",submissionId=uid("sub"),key="assignments/"+assignmentId+"/submissions/"+version+"/"+submissionId+"/"+name;
-  const saved=await env.MEDIA.put(key,req.body,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});
-  if(saved.size>90*1024*1024){await env.MEDIA.delete(key);return bad("Submission exceeds the staging upload size limit.",413);}
-  await env.DB.batch([
-   env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) VALUES(?,?,?,?,?,?,'pending',?,?,?)").bind(submissionId,assignmentId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,saved.size),
-   env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=?").bind(assignmentId),
-   env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(assignment.project_id)
-  ]);
-  await log(env,a.id,"work_submission_uploaded","submission",submissionId,{assignment_id:assignmentId,version});
+  const rawName=txt(req.headers.get("x-file-name"),180)||"submission.bin",name=rawName.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,140)||"submission.bin",submissionId=uid("sub"),key="assignments/"+assignmentId+"/submissions/"+version+"/"+submissionId+"/"+name;
+  let actualSize=0;
+  const limitedBody=req.body.pipeThrough(new TransformStream({
+   transform(chunk,controller){
+    actualSize+=chunk.byteLength;
+    if(actualSize>90*1024*1024){controller.error(new Error("upload_too_large"));return;}
+    controller.enqueue(chunk);
+   }
+  }));
+  try{await env.MEDIA.put(key,limitedBody,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});}
+  catch(error){
+   if(String(error?.message||"").includes("upload_too_large"))return bad("Actual submission size exceeds the 90 MB staging limit.",413,"file_too_large");
+   throw error;
+  }
+  if(actualSize!==size){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   return bad("Uploaded byte count does not match Content-Length. Please retry the submission.",400,"content_length_mismatch");
+  }
+  let results;
+  try{
+   results=await env.DB.batch([
+    env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,a.id,?,?,?,?,'pending',?,?,? FROM assignments a JOIN projects p ON p.id=a.project_id WHERE a.id=? AND a.editor_id=? AND a.status IN ('active','revision') AND p.status IN ('assigned','in_progress','revision')").bind(submissionId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,actualSize,assignmentId,a.id),
+    env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(assignmentId,a.id,submissionId,assignmentId),
+    env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('assigned','in_progress','revision') AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.assignment_id=? AND x.project_id=projects.id AND x.status='submitted')").bind(assignment.project_id,submissionId,assignmentId)
+   ]);
+   if(results.some((result)=>Number(result?.meta?.changes||0)!==1))throw new Error("submission_workflow_state_changed");
+  }catch(error){
+   try{await env.DB.prepare("DELETE FROM work_submissions WHERE id=? AND assignment_id=? AND submitted_by=?").bind(submissionId,assignmentId,a.id).run();}catch(cleanupError){console.warn(JSON.stringify({event:"submission_metadata_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   if(String(error?.message||"").includes("submission_workflow_state_changed"))return bad("Assignment or project state changed during submission. The uploaded file was discarded; refresh and retry.",409,"submission_state_conflict");
+   throw error;
+  }
+  await log(env,a.id,"work_submission_uploaded","submission",submissionId,{assignment_id:assignmentId,version,size_bytes:actualSize});
   return out({ok:true,submission_id:submissionId,version,status:"pending_quality_check"},201);
  }
  if(m==="GET"&&p==="/v1/admin/submissions/pending"){
