@@ -31,3 +31,11 @@ test("Global API denies the unscoped Staff role before route-specific authorizat
   assert.doesNotMatch(source, /user\(req,env,\[[^\]]*"staff"/, "no route may re-enable unscoped Staff access");
   assert.doesNotMatch(source, /a\.role==="staff"/, "no route may grant Staff a blanket data-access bypass");
 });
+
+test("editor queues cannot retain dormant SQL branches that bypass department scoping for Staff", () => {
+  assert.doesNotMatch(source, /\?='staff'/, "editor queue SQL must not contain a Staff-wide department bypass");
+  const verified = source.slice(source.indexOf('if(m==="GET"&&p==="/v1/admin/editors/verified"){'), source.indexOf('if(m==="GET"&&p==="/v1/admin/editors/pending"){'));
+  const pending = source.slice(source.indexOf('if(m==="GET"&&p==="/v1/admin/editors/pending"){'), source.indexOf('if(m==="GET"&&p==="/v1/admin/offers/ready"){'));
+  assert.match(verified, /\.bind\(a\.source_role\|\|""\,a\.source_admin_id\|\|""\)/);
+  assert.match(pending, /\.bind\(a\.source_role\|\|""\,a\.source_admin_id\|\|""\)/);
+});
