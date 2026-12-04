@@ -15,9 +15,17 @@ test("completion and abort cannot pass while a part reservation exists", () => {
   assert.match(source, /status='completing' WHERE id=\? AND status='open' AND active_parts=0 AND NOT EXISTS\(SELECT 1 FROM multipart_upload_part_locks/);
 });
 
-test("part lock release is token-scoped and decrements the in-flight counter only once", () => {
-  assert.match(source, /DELETE FROM multipart_upload_part_locks WHERE session_id=\? AND part_number=\? AND lease_token=\?/);
-  assert.match(source, /if\(Number\(released\.meta\?\.changes\|\|0\)===1\)await env\.DB\.prepare\("UPDATE multipart_upload_sessions SET active_parts=/);
+test("part lock release and active counter decrement are token-scoped in one D1 batch", () => {
+  const part = source.slice(source.indexOf("multipart_part_in_progress"), source.indexOf('if(m==="POST"&&multipartAction)'));
+  assert.match(part, /UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=\\? AND EXISTS/);
+  assert.match(part, /DELETE FROM multipart_upload_part_locks WHERE session_id=\\? AND part_number=\\? AND lease_token=\\?/);
+});
+
+test("expired-lock cleanup decrements active_parts and deletes locks in one D1 batch", () => {
+  const helper = source.slice(source.indexOf("async function clearExpiredMultipartPartLocks"), source.indexOf("async function user"));
+  assert.match(helper, /env\\.DB\\.batch\\(\\[/);
+  assert.match(helper, /UPDATE multipart_upload_sessions SET active_parts=MAX\\(0,active_parts-\\(SELECT COUNT\\(\\*\\) FROM multipart_upload_part_locks/);
+  assert.match(helper, /DELETE FROM multipart_upload_part_locks WHERE session_id=\\? AND lease_expires_at<=\\?/);
 });
 
 test("expired part locks are removed and their in-flight counters reconciled", () => {
