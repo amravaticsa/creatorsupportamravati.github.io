@@ -12,8 +12,8 @@ test("Global API responses retain noindex headers from the latest staging deploy
 });
 
 test("API request path normalization removes all trailing slashes", () => {
-  assert.ok(source.includes('p=u.pathname.replace(/\\\\/+$/,""),m=req.method'));
-  assert.ok(source.includes('const p=new URL(req.url).pathname.replace(/\\\\/+$/,""),m=req.method'));
+  assert.ok(source.includes(String.raw`p=u.pathname.replace(/\/+$/,""),m=req.method`));
+  assert.ok(source.includes(String.raw`const p=new URL(req.url).pathname.replace(/\/+$/,""),m=req.method`));
 });
 
 test("Editor password changes retain the deployed complexity policy", () => {
