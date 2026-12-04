@@ -34,3 +34,13 @@ test("expired-lock cleanup decrements active_parts and deletes locks in one D1 b
   assert.match(helper, /UPDATE multipart_upload_sessions SET active_parts=MAX\(0,active_parts-\(SELECT COUNT\(\*\) FROM multipart_upload_part_locks/);
   assert.match(helper, /DELETE FROM multipart_upload_part_locks WHERE session_id=\? AND lease_expires_at<=\?/);
 });
+
+test("expired-session cleanup cannot abort while live part locks or active counters remain", () => {
+  const start = source.indexOf("async function cleanupExpiredMultipartUploads");
+  const end = source.indexOf("async function cleanupExpiredEditorSessions", start);
+  const cleanup = source.slice(start, end);
+  assert.match(cleanup, /await clearExpiredMultipartPartLocks\(env,session\.id,now\)/);
+  assert.match(cleanup, /SET status='aborted',active_parts=0 WHERE id=\? AND status='open' AND expires_at<=\? AND active_parts=0 AND NOT EXISTS\(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=\?\)/);
+  assert.match(cleanup, /deferred\+\+/);
+  assert.match(cleanup, /deferred,failed/);
+});
