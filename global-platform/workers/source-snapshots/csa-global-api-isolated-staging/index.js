@@ -1,4 +1,4 @@
-const H={"content-type":"application/json; charset=utf-8","cache-control":"no-store"};
+const H={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex, nofollow, noarchive"};
 const out=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:H});
 const bad=(message,status=400,code="bad_request")=>out({ok:false,error:{code,message}},status);
 const uid=(p)=>p+"_"+crypto.randomUUID().replaceAll("-","");
@@ -30,7 +30,7 @@ const GLOBAL_ROLE_PERMISSIONS={
  support_admin:["support.manage"]
 };
 function adminPermissionFor(req){
- const p=new URL(req.url).pathname.replace(/\/$/,""),m=req.method;
+ const p=new URL(req.url).pathname.replace(/\/+$/,""),m=req.method;
  if(/^\/v1\/files\/[\w-]+$/.test(p))return null;
  if(m==="GET"&&["/v1/admin/submissions/pending","/v1/admin/offers/ready"].includes(p))return "projects.manage";
  if(m==="GET"&&p==="/v1/admin/tenders")return "projects.manage";
@@ -80,6 +80,19 @@ function adminPermissionFor(req){
 function globalAdminCan(u,permission){
  return !!u&&u.role==="admin"&&(GLOBAL_ROLE_PERMISSIONS[u.source_role]||[]).includes(permission);
 }
+export function canDownloadPrivateFile(actor,file,hasEligibleAssignment=false){
+ if(!actor||!file)return false;
+ if(actor.role==="admin")return true;
+ if(actor.role==="client")return actor.id===file.client_id&&(file.kind!=="submission"||file.qc_status==="approved");
+ if(actor.role==="editor")return !!hasEligibleAssignment&&(file.kind==="submission"?file.editor_id===actor.id:file.access_scope==="assigned_editor");
+ return false;
+}
+async function globalEditorDepartmentAllowed(env,actor,editorId){
+ if(!actor||actor.role!=="admin"||actor.source_role==="super_admin")return true;
+ if(!actor.source_admin_id)return false;
+ const scope=await env.DB.prepare("SELECT 1 AS ok FROM editor_profiles e JOIN global_admin_department_access da ON da.department_id=e.department_id AND da.source_admin_id=? JOIN global_departments d ON d.id=e.department_id AND d.status='active' WHERE e.user_id=? LIMIT 1").bind(actor.source_admin_id,editorId).first();
+ return !!scope;
+}
 
 async function countryFeatureBlock(env,userId,feature){
  const row=await env.DB.prepare("SELECT u.country_code,u.country_verified_at,u.country_verified_by,u.country_evidence_ref,c.commercial_status,c.orders_enabled,c.payment_enabled,c.payout_enabled,(SELECT review_status FROM country_legal_reviews WHERE country_code=u.country_code ORDER BY created_at DESC LIMIT 1) AS legal_review_status FROM users u LEFT JOIN countries c ON c.country_code=u.country_code WHERE u.id=?").bind(userId).first();
@@ -98,11 +111,18 @@ async function projectCountryFeatureBlock(env,projectId,feature,otherUserId=null
  if(otherUserId&&otherUserId!==project.client_id){const otherBlock=await countryFeatureBlock(env,otherUserId,feature);if(otherBlock)return otherBlock;}
  return null;
 }
+async function clearExpiredMultipartPartLocks(env,sessionId,now=new Date().toISOString()){
+ const results=await env.DB.batch([
+  env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=MAX(0,active_parts-(SELECT COUNT(*) FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=?)) WHERE id=?").bind(sessionId,now,sessionId),
+  env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND lease_expires_at<=?").bind(sessionId,now)
+ ]);
+ return Number(results[1]?.meta?.changes||0);
+}
 async function user(req,env,roles){
  const authHeader=req.headers.get("Authorization")||"",bearer=authHeader.toLowerCase().startsWith("bearer ")?authHeader.slice(7).trim():"";let u=null;
  try{const c=await claims(req,env);u=await env.DB.prepare("SELECT id,role,account_status,email FROM users WHERE auth_subject=? AND email=? COLLATE NOCASE").bind(c.sub,c.email).first();if(u?.role==="editor")throw Error("Editor Panel access requires CSA-issued User ID and Password.");}
  catch(identityError){if(!bearer)throw identityError;const th=await hmacHex("csa-editor-session-v1",bearer),x=await env.DB.prepare("SELECT u.id,u.role,u.account_status,u.email,e.verification_status,c.must_change_password FROM editor_sessions s JOIN users u ON u.id=s.user_id JOIN editor_profiles e ON e.user_id=u.id JOIN editor_credentials c ON c.user_id=u.id WHERE s.token_hash=? AND s.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(th).first();if(!x)throw identityError;if(x.role!=="editor"||x.account_status!=="active"||x.verification_status!=="verified")throw Error("Editor account is inactive.");if(x.must_change_password&&!["/v1/editor/password/change","/v1/auth/editor-logout","/v1/auth/editor-logout-all"].includes(new URL(req.url).pathname))throw Error("Change your temporary password before accessing the Editor Panel.");u=x;}
- if(!u||u.account_status!=="active")throw Error("Account is pending or inactive.");if(!roles.includes(u.role))throw Error("Role is not permitted.");
+ if(!u||u.account_status!=="active")throw Error("Account is pending or inactive.");if(u.role==="staff")throw Error("Staff API access is disabled until department-scoped staff authorization is configured.");if(!roles.includes(u.role))throw Error("Role is not permitted.");
  if(u.role==="admin"){const a=await env.DB.prepare("SELECT source_role,source_admin_id,finance_access_level FROM global_admin_authorizations WHERE email=? COLLATE NOCASE AND status='active'").bind(u.email).first();if(!a||!GLOBAL_ROLE_PERMISSIONS[a.source_role])throw Error("CSA Super Admin authorization is inactive.");if(a.source_role==="finance_admin"&&a.finance_access_level!=="read")throw Error("Finance read access has not been granted.");const required=adminPermissionFor(req);if(required==="__deny__")throw Error("No Global permission is defined for this admin route.");if(required!==null){const needs=Array.isArray(required)?required:[required];if(!needs.some(permission=>(GLOBAL_ROLE_PERMISSIONS[a.source_role]||[]).includes(permission)))throw Error("Global admin permission denied.");}return {...u,source_role:a.source_role,source_admin_id:a.source_admin_id};}return u;
 }
 async function hmacHex(secret,message){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);const sig=new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(message)));return [...sig].map(x=>x.toString(16).padStart(2,"0")).join("");}
@@ -134,7 +154,7 @@ async function rateLimit(env,req,scope,limit,windowSeconds=60){
  return {allowed:hits<=limit,retryAfter:Math.max(1,windowStart+windowSeconds-now)};
 }
 async function handle(req,env){
- const u=new URL(req.url),p=u.pathname.replace(/\/$/,""),m=req.method;
+ const u=new URL(req.url),p=u.pathname.replace(/\/+$/,""),m=req.method;
  // IP-based abuse controls for unauthenticated entry points and expensive upload routes.
  let policy=null;
  if(m==="POST"&&p==="/v1/auth/editor-password")policy={scope:"editor-password-login",limit:8,window:300};
@@ -289,7 +309,22 @@ async function handle(req,env){
    if(!refundId||providerRefundId.length<3||!settlementReference||actor.confirm_provider_processed!==true)return bad("Refund ID, provider refund ID, settlement reference and explicit provider-completion confirmation are required.");
    const current=await env.DB.prepare("SELECT r.id,r.payment_id,r.editor_id,r.project_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,p.offer_id,p.status AS payment_status,p.provider,p.provider_payment_id FROM editor_deposit_refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(refundId).first();
    if(!current)return bad("Editor deposit refund request not found.",404);
-   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+   const verifyExistingSettlement=async()=>{
+    const [savedRefund,payment,ledgerRows,providerIdConflicts]=await Promise.all([
+     env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+     env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT id,editor_id,project_id,offer_id,amount_minor,currency,COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(current.payment_id,current.payment_id).all(),
+     env.DB.prepare("SELECT (SELECT COUNT(*) FROM editor_deposit_refunds WHERE provider_refund_id=? AND id<>?)+(SELECT COUNT(*) FROM client_refund_requests WHERE provider_refund_id=?) AS conflicts").bind(providerRefundId,refundId,providerRefundId).first()
+    ]);
+    const ledger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
+    const valid=Number(providerIdConflicts?.conflicts||0)===0&&!!savedRefund&&savedRefund.status==="processed"&&savedRefund.provider_refund_id===providerRefundId&&Number(savedRefund.amount_minor)===Number(current.amount_minor)&&savedRefund.currency===current.currency&&savedRefund.editor_id===current.editor_id&&savedRefund.project_id===current.project_id&&payment?.status==="refunded"&&!!ledger&&Number(ledger.records)===1&&Number(ledger.release_records)===0&&ledger.editor_id===current.editor_id&&ledger.project_id===current.project_id&&ledger.offer_id===current.offer_id&&Number(ledger.amount_minor)===Number(current.amount_minor)&&ledger.currency===current.currency;
+    if(!valid){
+     await log(env,null,"editor_deposit_refund_settlement_readback_failed","editor_deposit_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,refund_ledger_rows:ledgerRows?.results?.length||0,provider_id_conflicts:Number(providerIdConflicts?.conflicts||0)});
+     return bad("Previously recorded Editor deposit refund does not pass exact payment and ledger verification. Finance reconciliation is required.",409,"editor_deposit_settlement_readback_failed");
+    }
+    return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,idempotent:true});
+   };
+   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
    if(!["pending","requesting","unknown","failed"].includes(current.status))return bad("This Editor deposit refund is not in a state that permits settlement.",409,"editor_refund_not_settleable");
    if(current.provider_refund_id&&current.provider_refund_id!==providerRefundId)return bad("A different provider refund ID is already recorded.",409,"editor_refund_provider_id_conflict");
    if(current.payment_status!=="succeeded"||!current.provider_payment_id)return bad("The original Editor deposit payment must be fully captured and not partially refunded before settlement.",409,"editor_deposit_payment_not_settleable");
@@ -300,19 +335,28 @@ async function handle(req,env){
    let results;
    try{
     results=await env.DB.batch([
-     env.DB.prepare("UPDATE editor_deposit_refunds SET status='processed',provider_refund_id=?,provider_response=?,settlement_reference=?,processed_by_source_admin_id=?,processed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('pending','requesting','unknown','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND EXISTS(SELECT 1 FROM payments p WHERE p.id=editor_deposit_refunds.payment_id AND p.status='succeeded')").bind(providerRefundId,providerResponse,settlementReference,actorId,refundId,providerRefundId),
+     env.DB.prepare("UPDATE editor_deposit_refunds SET status='processed',provider_refund_id=?,provider_response=?,settlement_reference=?,processed_by_source_admin_id=?,processed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('pending','requesting','unknown','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND EXISTS(SELECT 1 FROM payments p WHERE p.id=editor_deposit_refunds.payment_id AND p.status='succeeded') AND (SELECT COUNT(*) FROM deposit_ledger dl WHERE dl.payment_id=editor_deposit_refunds.payment_id AND dl.entry_type='deposit_received' AND dl.editor_id=editor_deposit_refunds.editor_id AND dl.project_id=editor_deposit_refunds.project_id AND dl.offer_id=(SELECT offer_id FROM payments WHERE id=editor_deposit_refunds.payment_id) AND dl.amount_minor=editor_deposit_refunds.amount_minor AND dl.currency=editor_deposit_refunds.currency)=1 AND NOT EXISTS(SELECT 1 FROM deposit_ledger dl WHERE dl.payment_id=editor_deposit_refunds.payment_id AND dl.entry_type IN ('deposit_released','deposit_refunded')) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(providerRefundId,providerResponse,settlementReference,actorId,refundId,providerRefundId,providerRefundId,providerRefundId),
      env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='succeeded' AND EXISTS(SELECT 1 FROM editor_deposit_refunds WHERE id=? AND status='processed' AND provider_refund_id=?)").bind(current.payment_id,refundId,providerRefundId),
-     env.DB.prepare("INSERT INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) SELECT ?,?,?,?,?, 'deposit_refunded', ?, ?, ?, NULL WHERE NOT EXISTS(SELECT 1 FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded')").bind(id(),current.editor_id,current.project_id,current.offer_id,current.payment_id,current.amount_minor,current.currency,JSON.stringify({provider_refund_id:providerRefundId,settlement_reference:settlementReference,manual_confirmation:true,actor_admin_id:actorId}),current.payment_id)
+     env.DB.prepare("INSERT INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) SELECT ?,?,?,?,?, 'deposit_refunded', ?, ?, ?, NULL WHERE EXISTS(SELECT 1 FROM payments WHERE id=? AND status='refunded') AND EXISTS(SELECT 1 FROM editor_deposit_refunds WHERE id=? AND status='processed' AND provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_released','deposit_refunded'))").bind(id(),current.editor_id,current.project_id,current.offer_id,current.payment_id,current.amount_minor,current.currency,JSON.stringify({provider_refund_id:providerRefundId,settlement_reference:settlementReference,manual_confirmation:true,actor_admin_id:actorId}),current.payment_id,refundId,providerRefundId,current.payment_id)
     ]);
    }catch(error){return bad("Editor deposit refund settlement could not be recorded. Check the provider refund ID and ledger state.",409,"editor_deposit_settlement_conflict");}
    if(!results?.[0]?.meta?.changes){
     const latest=await env.DB.prepare("SELECT status,provider_refund_id FROM editor_deposit_refunds WHERE id=?").bind(refundId).first();
-    if(latest?.status==="processed"&&latest.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+    if(latest?.status==="processed"&&latest.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
     return bad("Editor deposit refund was changed concurrently. Refresh the finance queue.",409,"editor_deposit_settlement_conflict");
    }
-   const payment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first();
+   const [savedRefund,payment,ledgerRows]=await Promise.all([
+    env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+    env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first(),
+    env.DB.prepare("SELECT id,editor_id,project_id,offer_id,amount_minor,currency,COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(current.payment_id,current.payment_id).all()
+   ]);
+   const refundLedger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
+   if(!results?.[1]?.meta?.changes||!results?.[2]?.meta?.changes||!savedRefund||savedRefund.status!=="processed"||savedRefund.provider_refund_id!==providerRefundId||Number(savedRefund.amount_minor)!==Number(current.amount_minor)||savedRefund.currency!==current.currency||savedRefund.editor_id!==current.editor_id||savedRefund.project_id!==current.project_id||payment?.status!=="refunded"||!refundLedger||Number(refundLedger.records)!==1||Number(refundLedger.release_records)!==0||refundLedger.editor_id!==current.editor_id||refundLedger.project_id!==current.project_id||refundLedger.offer_id!==current.offer_id||Number(refundLedger.amount_minor)!==Number(current.amount_minor)||refundLedger.currency!==current.currency){
+    await log(env,null,"editor_deposit_refund_settlement_readback_failed","editor_deposit_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,refund_ledger_rows:ledgerRows?.results?.length||0});
+    return bad("Editor deposit refund was recorded but its payment and exact ledger readback failed. Finance reconciliation is required.",409,"editor_deposit_settlement_readback_failed");
+   }
    await log(env,null,"editor_deposit_refund_processed_manual","editor_deposit_refund",refundId,{payment_id:current.payment_id,amount_minor:current.amount_minor,currency:current.currency,provider_refund_id:providerRefundId,settlement_reference:settlementReference,actor_admin_id:actorId,actor_email:actorEmail,manual_confirmation:true});
-   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment?.status||null,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
+   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
   }
   if(actor.action==="create_editor_payout"){
    const offerId=txt(actor.offer_id,100);
@@ -351,26 +395,32 @@ async function handle(req,env){
    if(!payoutId||paymentReference.length<5||actor.confirm_transfer_completed!==true)return bad("Payout ID, bank transfer reference and explicit transfer-completed confirmation are required.");
    const payout=await env.DB.prepare("SELECT id,offer_id,project_id,editor_id,status,amount_minor,currency,payment_reference FROM editor_payouts WHERE id=?").bind(payoutId).first();
    if(!payout)return bad("Editor payout not found.",404);
-   if(payout.status==="paid"&&payout.payment_reference===paymentReference){
-    const existingPayment=await env.DB.prepare("SELECT id FROM payments WHERE offer_id=? AND payment_type='editor_payout' AND provider_payment_id=?").bind(payout.offer_id,paymentReference).first();
-    return out({ok:true,payout_id:payoutId,status:"paid",payment_id:existingPayment?.id||null,idempotent:true});
+   if(payout.status==="paid"&&String(payout.payment_reference||"").trim().toLowerCase()===paymentReference.trim().toLowerCase()){
+    const existingPayments=await env.DB.prepare("SELECT id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_payment_id,idempotency_key,status FROM payments WHERE idempotency_key=? OR LOWER(TRIM(provider_payment_id))=LOWER(TRIM(?))").bind("editor-payout:"+payoutId,paymentReference).all();
+    const matches=existingPayments?.results||[];
+    const payment=matches.length===1?matches[0]:null;
+    if(!payment||payment.offer_id!==payout.offer_id||payment.user_id!==payout.editor_id||payment.project_id!==payout.project_id||payment.payment_type!=="editor_payout"||Number(payment.amount_minor)!==Number(payout.amount_minor)||payment.currency!==payout.currency||payment.provider!=="manual_bank_transfer"||String(payment.provider_payment_id||"").trim().toLowerCase()!==paymentReference.trim().toLowerCase()||payment.idempotency_key!=="editor-payout:"+payoutId||payment.status!=="succeeded")return bad("Payout is marked paid but its payment ledger is missing, duplicated or mismatched. Finance reconciliation is required before retrying.",409,"payout_ledger_reconciliation_required");
+    return out({ok:true,payout_id:payoutId,status:"paid",payment_id:payment.id,idempotent:true});
    }
    if(payout.status!=="approved"||payout.payment_reference)return bad("Only an approved unpaid payout can be recorded as paid.",409,"payout_state_conflict");const countryBlock=await projectCountryFeatureBlock(env,payout.project_id,"payouts",payout.editor_id);if(countryBlock)return countryBlock;
    const ready=await env.DB.prepare("SELECT p.status AS project_status,a.status AS assignment_status,o.status AS offer_status,o.proposed_fee_minor,o.fee_currency,q.total_amount_minor,q.base_cost_minor,q.currency AS quote_currency,(SELECT COALESCE(SUM(pay.amount_minor),0) FROM payments pay WHERE pay.quote_id=q.id AND pay.payment_type IN ('client_advance','client_balance') AND pay.status='succeeded') AS paid_minor,(SELECT COUNT(*) FROM work_submissions s WHERE s.assignment_id=a.id AND s.qc_status='approved') AS approved_submissions,(SELECT COUNT(*) FROM client_refund_requests cr JOIN payments pay ON pay.id=cr.payment_id WHERE pay.quote_id=q.id AND cr.status IN ('requested','under_review','approved','processing','unknown')) AS open_refunds FROM projects p JOIN assignments a ON a.project_id=p.id AND a.offer_id=? AND a.editor_id=? JOIN project_offers o ON o.id=a.offer_id JOIN client_quotes q ON q.project_id=p.id AND q.status='accepted' WHERE p.id=? ORDER BY q.created_at DESC LIMIT 1").bind(payout.offer_id,payout.editor_id,payout.project_id).first();
    if(!ready||ready.project_status!=="completed"||ready.assignment_status!=="completed"||ready.offer_status!=="assigned"||Number(ready.approved_submissions)<1||Number(ready.paid_minor)<Number(ready.total_amount_minor)||Number(ready.open_refunds)>0||ready.quote_currency!==ready.fee_currency||Number(ready.base_cost_minor)!==Number(ready.proposed_fee_minor))return bad("Payout readiness checks failed. Resolve project, client payment or refund issues first.",409,"payout_readiness_failed");
-   const prior=await env.DB.prepare("SELECT id,offer_id,payment_type,amount_minor FROM payments WHERE provider_payment_id=?").bind(paymentReference).first();
+   const prior=await env.DB.prepare("SELECT id,offer_id,payment_type,amount_minor FROM payments WHERE LOWER(TRIM(provider_payment_id))=LOWER(TRIM(?))").bind(paymentReference).first();
    if(prior)return bad("This bank transfer reference is already recorded against another payment.",409,"payout_reference_used");
    let result;
    try{
     result=await env.DB.batch([
-     env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=CASE WHEN ? IS NULL OR ?='' THEN note ELSE ? END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved' AND payment_reference IS NULL").bind(actorId,paymentReference,note||null,note||null,note||null,payoutId),
-     env.DB.prepare("INSERT INTO payments(id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_payment_id,idempotency_key,status,verified_at) SELECT ?,editor_id,project_id,offer_id,'editor_payout',amount_minor,currency,'manual_bank_transfer',?,'editor-payout:'||id,'succeeded',strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM editor_payouts WHERE id=? AND status='paid' AND payment_reference=?").bind(id(),paymentReference,payoutId,paymentReference)
+     env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=CASE WHEN ? IS NULL OR ?='' THEN note ELSE ? END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved' AND payment_reference IS NULL AND NOT EXISTS(SELECT 1 FROM editor_payouts other WHERE other.id<>editor_payouts.id AND other.status='paid' AND LOWER(TRIM(other.payment_reference))=LOWER(TRIM(?))) AND NOT EXISTS(SELECT 1 FROM payments existing WHERE LOWER(TRIM(existing.provider_payment_id))=LOWER(TRIM(?)) OR existing.idempotency_key='editor-payout:'||editor_payouts.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests cr JOIN payments cp ON cp.id=cr.payment_id WHERE cp.project_id=editor_payouts.project_id AND cp.payment_type IN ('client_advance','client_balance') AND cr.status IN ('requested','under_review','approved','processing','unknown'))").bind(actorId,paymentReference,note||null,note||null,note||null,payoutId,paymentReference,paymentReference),
+     env.DB.prepare("INSERT INTO payments(id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_payment_id,idempotency_key,status,verified_at) SELECT ?,editor_id,project_id,offer_id,'editor_payout',amount_minor,currency,'manual_bank_transfer',?,'editor-payout:'||id,'succeeded',strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM editor_payouts WHERE id=? AND status='paid' AND payment_reference=? AND NOT EXISTS(SELECT 1 FROM payments existing WHERE existing.idempotency_key='editor-payout:'||editor_payouts.id)").bind(id(),paymentReference,payoutId,paymentReference)
     ]);
    }catch(error){return bad("Payout transfer record could not be saved. Check that the bank reference is unique.",409,"payout_payment_record_conflict");}
    if(!result?.[0]?.meta?.changes||!result?.[1]?.meta?.changes)return bad("Payout status or payment record did not update. Refresh the queue.",409,"payout_state_conflict");
-   const payment=await env.DB.prepare("SELECT id FROM payments WHERE offer_id=? AND payment_type='editor_payout' AND provider_payment_id=?").bind(payout.offer_id,paymentReference).first();
-   await log(env,null,"editor_payout_paid_recorded","editor_payout",payoutId,{payment_id:payment?.id||null,amount_minor:payout.amount_minor,currency:payout.currency,payment_reference:paymentReference,actor_admin_id:actorId,actor_email:actorEmail,manual_confirmation:true});
-   return out({ok:true,payout_id:payoutId,status:"paid",payment_id:payment?.id||null,provider:"manual_bank_transfer",payment_reference:paymentReference,transfer_initiated:false});
+   const paymentRows=await env.DB.prepare("SELECT id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_payment_id,idempotency_key,status FROM payments WHERE idempotency_key=? OR LOWER(TRIM(provider_payment_id))=LOWER(TRIM(?))").bind("editor-payout:"+payoutId,paymentReference).all();
+   const paymentMatches=paymentRows?.results||[];
+   const payment=paymentMatches.length===1?paymentMatches[0]:null;
+   if(!payment||payment.offer_id!==payout.offer_id||payment.user_id!==payout.editor_id||payment.project_id!==payout.project_id||payment.payment_type!=="editor_payout"||Number(payment.amount_minor)!==Number(payout.amount_minor)||payment.currency!==payout.currency||payment.provider!=="manual_bank_transfer"||String(payment.provider_payment_id||"").trim().toLowerCase()!==paymentReference.trim().toLowerCase()||payment.idempotency_key!=="editor-payout:"+payoutId||payment.status!=="succeeded")return bad("Payout was claimed but the matching payment ledger could not be verified. Finance reconciliation is required.",409,"payout_ledger_readback_failed");
+   await log(env,null,"editor_payout_paid_recorded","editor_payout",payoutId,{payment_id:payment.id,amount_minor:payout.amount_minor,currency:payout.currency,payment_reference:paymentReference,actor_admin_id:actorId,actor_email:actorEmail,manual_confirmation:true});
+   return out({ok:true,payout_id:payoutId,status:"paid",payment_id:payment.id,provider:"manual_bank_transfer",payment_reference:paymentReference,transfer_initiated:false});
   }
   if(actor.action==="review_client_refund"){
    const refundId=txt(actor.refund_id,100),action=txt(actor.review_action,30),note=txt(actor.review_note,1000);
@@ -392,7 +442,23 @@ async function handle(req,env){
    if(!refundId||providerRefundId.length<3||!settlementReference||actor.confirm_provider_processed!==true)return bad("Refund ID, provider refund ID, settlement reference and explicit provider-completion confirmation are required.");
    const current=await env.DB.prepare("SELECT r.id,r.payment_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,p.amount_minor AS payment_amount_minor,p.status AS payment_status,p.provider,p.provider_payment_id FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(refundId).first();
    if(!current)return bad("Client refund request not found.",404);
-   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+   const verifyExistingSettlement=async()=>{
+    const [savedRefund,totals,payment,providerIdConflicts]=await Promise.all([
+     env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+     env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT status,amount_minor FROM payments WHERE id=?").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT (SELECT COUNT(*) FROM client_refund_requests WHERE provider_refund_id=? AND id<>?)+(SELECT COUNT(*) FROM editor_deposit_refunds WHERE provider_refund_id=?) AS conflicts").bind(providerRefundId,refundId,providerRefundId).first()
+    ]);
+    const total=Number(totals?.total||0),paymentAmount=Number(payment?.amount_minor||0);
+    const expectedPaymentStatus=total>=paymentAmount?"refunded":"partially_refunded";
+    const valid=Number(providerIdConflicts?.conflicts||0)===0&&!!savedRefund&&savedRefund.status==="processed"&&savedRefund.provider_refund_id===providerRefundId&&Number(savedRefund.amount_minor)===Number(current.amount_minor)&&savedRefund.currency===current.currency&&total<=paymentAmount&&payment?.status===expectedPaymentStatus;
+    if(!valid){
+     await log(env,null,"client_refund_settlement_readback_failed","client_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,processed_refund_total_minor:total,provider_id_conflicts:Number(providerIdConflicts?.conflicts||0)});
+     return bad("Previously recorded Client refund does not pass exact refund, payment total and provider identity verification. Finance reconciliation is required.",409,"refund_settlement_readback_failed");
+    }
+    return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,idempotent:true});
+   };
+   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
    if(!["approved","processing","unknown","failed"].includes(current.status))return bad("Only approved, processing, unknown or failed refunds can be recorded as externally settled.",409,"refund_not_settleable");
    if(current.provider_refund_id&&current.provider_refund_id!==providerRefundId)return bad("A different provider refund ID is already recorded for this request.",409,"refund_provider_id_conflict");
    if(!["succeeded","partially_refunded"].includes(current.payment_status)||!current.provider_payment_id)return bad("The original payment is not verified and eligible for settlement.",409,"payment_not_settleable");
@@ -400,14 +466,22 @@ async function handle(req,env){
    let results;
    try{
     results=await env.DB.batch([
-     env.DB.prepare("UPDATE client_refund_requests SET status='processed',provider_refund_id=?,provider_response_json=?,processed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('approved','processing','unknown','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>?),0) FROM payments p WHERE p.id=client_refund_requests.payment_id) AND EXISTS(SELECT 1 FROM payments p WHERE p.id=client_refund_requests.payment_id AND p.status IN ('succeeded','partially_refunded') AND p.provider_payment_id IS NOT NULL)").bind(providerRefundId,providerResponse,refundId,providerRefundId,refundId),
+     env.DB.prepare("UPDATE client_refund_requests SET status='processed',provider_refund_id=?,provider_response_json=?,processed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('approved','processing','unknown','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>?),0) FROM payments p WHERE p.id=client_refund_requests.payment_id) AND EXISTS(SELECT 1 FROM payments p WHERE p.id=client_refund_requests.payment_id AND p.status IN ('succeeded','partially_refunded') AND p.provider_payment_id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(providerRefundId,providerResponse,refundId,providerRefundId,refundId,providerRefundId,providerRefundId),
      env.DB.prepare("UPDATE payments SET status=CASE WHEN (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')>=amount_minor THEN 'refunded' ELSE 'partially_refunded' END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded') AND EXISTS(SELECT 1 FROM client_refund_requests WHERE id=? AND status='processed' AND provider_refund_id=?)").bind(current.payment_id,current.payment_id,refundId,providerRefundId)
     ]);
    }catch(error){return bad("Settlement could not be recorded. Check that the provider refund ID has not been used on another request.",409,"refund_settlement_conflict");}
    if(!results?.[0]?.meta?.changes)return bad("Refund was changed concurrently or the remaining refundable balance is insufficient.",409,"refund_settlement_conflict");
+   const [savedRefund,totals]=await Promise.all([
+    env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+    env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(current.payment_id).first()
+   ]);
+   const expectedPaymentStatus=Number(totals?.total||0)>=Number(current.payment_amount_minor)?"refunded":"partially_refunded";
    const payment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first();
+   if(!savedRefund||savedRefund.status!=="processed"||savedRefund.provider_refund_id!==providerRefundId||Number(savedRefund.amount_minor)!==Number(current.amount_minor)||savedRefund.currency!==current.currency||Number(totals?.total||0)>Number(current.payment_amount_minor)||payment?.status!==expectedPaymentStatus){
+    return bad("Refund settlement was recorded but its persisted refund and payment totals failed readback verification. Finance reconciliation is required.",409,"refund_settlement_readback_failed");
+   }
    await log(env,null,"client_refund_processed","client_refund",refundId,{payment_id:current.payment_id,amount_minor:current.amount_minor,currency:current.currency,provider_refund_id:providerRefundId,settlement_reference:settlementReference,actor_admin_id:actorId,actor_email:actorEmail,manual_confirmation:true});
-   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment?.status||null,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
+   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
   }
   const results=await env.DB.batch([
    env.DB.prepare("SELECT status,currency,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor FROM client_refund_requests GROUP BY status,currency ORDER BY currency,status"),
@@ -633,9 +707,12 @@ async function handle(req,env){
  return out({ok:true,token,user:{id:row.user_id,role:"editor",status:"active",email:row.email,must_change_password:!!row.must_change_password},expires_at:expires});
  }
  if(m==="POST"&&p==="/v1/editor/password/change"){
- const a=await user(req,env,["editor"]),b=await req.json(),password=typeof b.new_password==="string"?b.new_password:"";if(password.length<12||password.length>128)return bad("New password must contain 12 to 128 characters.");
- const salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
- await env.DB.prepare("UPDATE editor_credentials SET password_salt=?,password_hash=?,must_change_password=0,failed_attempts=0,locked_until=NULL WHERE user_id=?").bind(salt64,hash,a.id).run();await log(env,a.id,"editor_password_changed","editor",a.id,{forced_change:true});return out({ok:true,password_changed:true});
+ const a=await user(req,env,["editor"]),b=await req.json(),password=typeof b.new_password==="string"?b.new_password:"";if(password.length<12||password.length>128||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password))return bad("New password must be 12 to 128 characters and include uppercase, lowercase, number and symbol.");
+ const auth=req.headers.get("Authorization")||"",bearer=auth.toLowerCase().startsWith("bearer ")?auth.slice(7).trim():"";if(!bearer)return bad("Editor session token is required.",401,"session_required");
+ const sessionHash=await hmacHex("csa-editor-session-v1",bearer),salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
+ const changed=await env.DB.batch([env.DB.prepare("UPDATE editor_credentials SET password_salt=?,password_hash=?,must_change_password=0,failed_attempts=0,locked_until=NULL WHERE user_id=?").bind(salt64,hash,a.id),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND token_hash<>?").bind(a.id,sessionHash)]);
+ if(!changed[0].meta?.changes)return bad("Editor credentials could not be updated. Refresh and retry.",409,"password_change_conflict");
+ const revoked=Number(changed[1].meta?.changes||0);await log(env,a.id,"editor_password_changed","editor",a.id,{forced_change:true,other_sessions_revoked:revoked});return out({ok:true,password_changed:true,other_sessions_revoked:revoked});
  }
  if(m==="POST"&&p==="/v1/auth/editor-logout"){
   const a=await user(req,env,["editor"]),auth=req.headers.get("Authorization")||"",bearer=auth.toLowerCase().startsWith("bearer ")?auth.slice(7).trim():"";
@@ -735,25 +812,28 @@ async function handle(req,env){
  }
  const portfolioPreview=p.match(/^\/v1\/admin\/editor-portfolio-videos\/([\w-]+)\/preview$/);
  if(m==="GET"&&portfolioPreview){
-  const a=await user(req,env,["admin"]),video=await env.DB.prepare("SELECT r2_object_key,mime_type,title FROM editor_portfolio_videos WHERE id=?").bind(portfolioPreview[1]).first();
+  const a=await user(req,env,["admin"]),video=await env.DB.prepare("SELECT r2_object_key,mime_type,title,editor_id FROM editor_portfolio_videos WHERE id=?").bind(portfolioPreview[1]).first();
   if(!video)return bad("Portfolio video not found.",404);
-  const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Portfolio video file is missing from private storage.",404);
-  return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+  if(!await globalEditorDepartmentAllowed(env,a,video.editor_id))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");
+  const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Portfolio video is missing from private storage.",404);
+  await log(env,a.id,"editor_portfolio_video_previewed","editor_portfolio_video",portfolioPreview[1],{mime_type:video.mime_type});
+  return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});
  }
  if(m==="GET"&&p==="/v1/admin/editor-portfolio-videos"){
   const a=await user(req,env,["admin"]),status=txt(u.searchParams.get("status"),20)||"pending";
   if(!["pending","approved","rejected","all"].includes(status))return bad("Invalid review status.");
-  const query=env.DB.prepare("SELECT v.id,v.editor_id,e.display_name,e.country,v.title,v.description,v.category,v.mime_type,v.size_bytes,v.review_status,v.client_visible,v.terms_version,v.terms_accepted_at,v.created_at FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id "+(status==="all"?"":"WHERE v.review_status=?")+" ORDER BY v.created_at DESC LIMIT 200");
-  const rows=status==="all"?await query.all():await query.bind(status).all();
+  const query=env.DB.prepare("SELECT v.id,v.editor_id,e.display_name,e.country,v.title,v.description,v.category,v.mime_type,v.size_bytes,v.review_status,v.client_visible,v.terms_version,v.terms_accepted_at,v.created_at FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id WHERE (?='all' OR v.review_status=?) AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY v.created_at DESC LIMIT 200");
+  const rows=await query.bind(status,status,a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,videos:rows.results||[]});
  }
  const portfolioReview=p.match(/^\/v1\/admin\/editor-portfolio-videos\/([\w-]+)\/review$/);
  if(m==="POST"&&portfolioReview){
   const a=await user(req,env,["admin"]),b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
   if(!["approved","rejected"].includes(status))return bad("Review status must be approved or rejected.");
-  const video=await env.DB.prepare("SELECT id FROM editor_portfolio_videos WHERE id=?").bind(portfolioReview[1]).first();
+  const video=await env.DB.prepare("SELECT id,review_status,editor_id FROM editor_portfolio_videos WHERE id=?").bind(portfolioReview[1]).first();
   if(!video)return bad("Portfolio video not found.",404);
-  await env.DB.prepare("UPDATE editor_portfolio_videos SET review_status=?,client_visible=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=?").bind(status,status==="approved"?1:0,a.id,note||null,video.id).run();
+  if(!await globalEditorDepartmentAllowed(env,a,video.editor_id))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");
+  const updated=await env.DB.prepare("UPDATE editor_portfolio_videos SET review_status=?,client_visible=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=? AND review_status=?").bind(status,status==="approved"?1:0,a.id,note||null,video.id,video.review_status).run();if(!updated.meta?.changes)return bad("This portfolio video was updated by another reviewer. Refresh the queue.",409,"portfolio_review_conflict");
   await log(env,a.id,"editor_portfolio_video_reviewed","editor_portfolio_video",video.id,{status,note});
   return out({ok:true,status,client_visible:status==="approved"});
  }
@@ -767,12 +847,12 @@ async function handle(req,env){
 
  if(m==="GET"&&p==="/v1/client/editor-portfolio-videos"){
   const a=await user(req,env,["client"]);
-  const rows=await env.DB.prepare("SELECT v.id,v.title,v.description,v.category,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id AND k.status='verified') ORDER BY v.reviewed_at DESC,v.created_at DESC LIMIT 100").all();
+  const rows=await env.DB.prepare("SELECT v.id,v.title,v.description,v.category,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' ORDER BY v.reviewed_at DESC,v.created_at DESC LIMIT 100").all();
   return out({ok:true,videos:rows.results||[]});
  }
  const clientPortfolioStream=p.match(/^\/v1\/client\/editor-portfolio-videos\/([\w-]+)\/stream$/);
  if(m==="GET"&&clientPortfolioStream){
-  const a=await user(req,env,["client"]),video=await env.DB.prepare("SELECT v.r2_object_key,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.id=? AND v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id AND k.status='verified')").bind(clientPortfolioStream[1]).first();
+  const a=await user(req,env,["client"]),video=await env.DB.prepare("SELECT v.r2_object_key,v.mime_type FROM editor_portfolio_videos v JOIN editor_profiles e ON e.user_id=v.editor_id JOIN users u ON u.id=v.editor_id WHERE v.id=? AND v.review_status='approved' AND v.client_visible=1 AND e.verification_status='verified' AND u.account_status='active' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=v.editor_id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified'").bind(clientPortfolioStream[1]).first();
   if(!video)return bad("Showcase video not found.",404);
   const object=await env.MEDIA.get(video.r2_object_key);if(!object)return bad("Showcase video is temporarily unavailable.",404);
   return new Response(object.body,{headers:{"content-type":video.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
@@ -840,8 +920,9 @@ async function handle(req,env){
    if(!project)return bad("Project not found.",404);
    if(a.role==="client"&&project.client_id!==a.id)return bad("You cannot upload to this project.",403);
    if(a.role==="editor"){
-    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(projectId,a.id).first();
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
     if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
+    assignmentId=assignment.id;
    }
    key="projects/"+projectId+"/source/"+uid("file")+"/"+name;
   }else{
@@ -866,7 +947,7 @@ async function handle(req,env){
  // Read-only inspection for a single multipart session. Never returns R2 object keys or provider upload IDs.
  const multipartInspect=p.match(/^\/v1\/admin\/multipart-uploads\/([\w-]+)\/inspect$/);
  if(m==="GET"&&multipartInspect){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const id=multipartInspect[1];
   const session=await env.DB.prepare("SELECT s.id,s.purpose,s.original_filename,s.total_size_bytes,s.part_size_bytes,s.expected_parts,s.status,s.created_at,s.expires_at,s.completed_at,s.project_id,s.assignment_id,u.email,u.role,COALESCE(cp.display_name,ep.display_name,u.email) AS uploader_name,p.public_project_code,p.title AS project_title FROM multipart_upload_sessions s JOIN users u ON u.id=s.uploaded_by LEFT JOIN client_profiles cp ON cp.user_id=u.id LEFT JOIN editor_profiles ep ON ep.user_id=u.id LEFT JOIN projects p ON p.id=s.project_id WHERE s.id=?").bind(id).first();
   if(!session)return bad("Upload session not found.",404);
@@ -879,7 +960,7 @@ async function handle(req,env){
  // Append-only admin incident and resolution history for a multipart upload.
  const multipartIncidents=p.match(/^\/v1\/admin\/multipart-uploads\/([\w-]+)\/incidents$/);
  if(multipartIncidents&&(m==="GET"||m==="POST")){
-  const actor=await user(req,env,["admin","staff"]),sessionId=multipartIncidents[1];
+  const actor=await user(req,env,["admin"]),sessionId=multipartIncidents[1];
   const session=await env.DB.prepare("SELECT id FROM multipart_upload_sessions WHERE id=?").bind(sessionId).first();
   if(!session)return bad("Upload session not found.",404);
   if(m==="GET"){
@@ -897,7 +978,7 @@ async function handle(req,env){
  }
  // Admin-only operational view of multipart upload sessions; no R2 credentials or object keys returned.
  if(m==="GET"&&p==="/v1/admin/multipart-uploads"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const stats=await env.DB.prepare("SELECT status,COUNT(*) AS sessions,COALESCE(SUM(total_size_bytes),0) AS bytes FROM multipart_upload_sessions GROUP BY status").all();
   const recent=await env.DB.prepare("SELECT s.id,s.purpose,s.original_filename,s.total_size_bytes,s.expected_parts,s.status,s.created_at,s.expires_at,COALESCE(x.parts_uploaded,0) AS parts_uploaded,COALESCE(x.bytes_uploaded,0) AS bytes_uploaded,u.email,u.role,COALESCE(cp.display_name,ep.display_name,u.email) AS uploader_name,p.public_project_code,p.title AS project_title FROM multipart_upload_sessions s JOIN users u ON u.id=s.uploaded_by LEFT JOIN client_profiles cp ON cp.user_id=u.id LEFT JOIN editor_profiles ep ON ep.user_id=u.id LEFT JOIN projects p ON p.id=s.project_id LEFT JOIN (SELECT session_id,COUNT(*) AS parts_uploaded,SUM(size_bytes) AS bytes_uploaded FROM multipart_upload_parts GROUP BY session_id) x ON x.session_id=s.id ORDER BY s.created_at DESC LIMIT 50").all();
   const totals={open:0,completed:0,aborted:0,unknown:0,completing:0,expired_open:0,total_bytes:0};
@@ -912,7 +993,7 @@ async function handle(req,env){
  }
  // Admin-only history for hourly multipart cleanup executions.
  if(m==="GET"&&p==="/v1/admin/multipart-cleanup-runs"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const rows=await env.DB.prepare("SELECT id,started_at,finished_at,status,checked,aborted,failed,error_message FROM multipart_cleanup_runs ORDER BY started_at DESC LIMIT 30").all();
   return out({ok:true,runs:(rows.results||[]).map(r=>({...r,checked:Number(r.checked||0),aborted:Number(r.aborted||0),failed:Number(r.failed||0)}))});
  }
@@ -939,11 +1020,33 @@ async function handle(req,env){
   if(!session)return bad("Upload session not found.",404);
   if(session.uploaded_by!==a.id)return bad("This upload session belongs to another account.",403);
   if(session.status!=="open"||new Date(session.expires_at).getTime()<Date.now())return bad("Upload session is not active or has expired.",410);
+  if(session.purpose==="project_file"){
+   if(a.role==="client"){
+    const project=await env.DB.prepare("SELECT id FROM projects WHERE id=? AND client_id=?").bind(session.project_id,a.id).first();
+    if(!project)return bad("You no longer have access to this project.",403);
+   }else{
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(session.assignment_id,session.project_id,a.id).first();
+    if(!assignment)return bad("The original project assignment is no longer eligible to upload this file.",403);
+   }
+  }else{
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(session.assignment_id,a.id).first();
+   if(!assignment)return bad("Assignment is no longer active for submission.",403);
+  }
   if(!Number.isInteger(partNumber)||partNumber<1||partNumber>session.expected_parts)return bad("Invalid part number.");
   const expected=Math.min(session.part_size_bytes,session.total_size_bytes-(partNumber-1)*session.part_size_bytes);
   const declared=Number(req.headers.get("content-length")||0);if(declared&&declared!==expected)return bad("Part Content-Length does not match the expected chunk size.",400,"part_size_mismatch");
-  const reserved=await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?").bind(id,a.id,new Date().toISOString()).run();
-  if(Number(reserved.meta?.changes||0)!==1)return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
+  const now=new Date().toISOString();
+  await clearExpiredMultipartPartLocks(env,id,now);
+  const leaseToken=uid("partlock"),leaseExpires=new Date(Date.now()+2*60*60*1000).toISOString();
+  const reservation=await env.DB.batch([
+   env.DB.prepare("INSERT INTO multipart_upload_part_locks(session_id,part_number,lease_token,lease_expires_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM multipart_upload_sessions WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>?) ON CONFLICT(session_id,part_number) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE multipart_upload_part_locks.lease_expires_at<=?").bind(id,partNumber,leaseToken,leaseExpires,id,a.id,now,now),
+   env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=active_parts+1 WHERE id=? AND uploaded_by=? AND status='open' AND expires_at>? AND EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?)").bind(id,a.id,now,id,partNumber,leaseToken)
+  ]);
+  if(Number(reservation[0]?.meta?.changes||0)!==1)return bad("This file part is already being uploaded. Wait for it to finish before retrying.",409,"multipart_part_in_progress");
+  if(Number(reservation[1]?.meta?.changes||0)!==1){
+   await env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken).run();
+   return bad("Upload session is no longer accepting parts.",409,"multipart_not_accepting_parts");
+  }
   try{
    const data=await req.arrayBuffer(),actual=data.byteLength;
    if(actual!==expected)return bad("Uploaded part byte count does not match the expected size.",actual>expected?413:400,"part_size_mismatch");
@@ -952,7 +1055,10 @@ async function handle(req,env){
    await env.DB.prepare("INSERT INTO multipart_upload_parts(session_id,part_number,etag,size_bytes,sha256) VALUES(?,?,?,?,?) ON CONFLICT(session_id,part_number) DO UPDATE SET etag=excluded.etag,size_bytes=excluded.size_bytes,sha256=excluded.sha256,uploaded_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(id,partNumber,uploaded.etag,actual,partSha256).run();
    return out({ok:true,upload_id:id,part_number:partNumber,size_bytes:actual,etag:uploaded.etag});
   }finally{
-   await env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=?").bind(id).run();
+   await env.DB.batch([
+    env.DB.prepare("UPDATE multipart_upload_sessions SET active_parts=CASE WHEN active_parts>0 THEN active_parts-1 ELSE 0 END WHERE id=? AND EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?)").bind(id,id,partNumber,leaseToken),
+    env.DB.prepare("DELETE FROM multipart_upload_part_locks WHERE session_id=? AND part_number=? AND lease_token=?").bind(id,partNumber,leaseToken)
+   ]);
   }
  }
  if(m==="POST"&&multipartAction){
@@ -963,8 +1069,11 @@ async function handle(req,env){
   if(session.uploaded_by!==a.id)return bad("This upload session belongs to another account.",403);
   if(action==="abort"){
    if(session.status!=="open")return bad("Only an open upload can be aborted.",409);
-   if(Number(session.active_parts||0)>0)return bad("File parts are still uploading. Wait before aborting this upload.",409,"multipart_parts_in_progress");
-   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+   const expiredLocks=await clearExpiredMultipartPartLocks(env,id);
+   session.active_parts=Math.max(0,Number(session.active_parts||0)-expiredLocks);
+   const activeLock=await env.DB.prepare("SELECT 1 AS active FROM multipart_upload_part_locks WHERE session_id=? LIMIT 1").bind(id).first();
+   if(Number(session.active_parts||0)>0||activeLock)return bad("File parts are still uploading. Wait before aborting this upload.",409,"multipart_parts_in_progress");
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(id,id).run();
    if(Number(claimed.meta?.changes||0)!==1)return bad("Upload is busy or no longer open.",409,"multipart_abort_conflict");
    try{await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();}
    catch(e){await env.DB.prepare("UPDATE multipart_upload_sessions SET status='unknown' WHERE id=? AND status='aborted'").bind(id).run();return bad("Storage abort could not be confirmed. Contact CSA before retrying.",502,"multipart_abort_unknown");}
@@ -977,8 +1086,8 @@ async function handle(req,env){
    if(!project)return bad("Project no longer exists.",404);
    if(a.role==="client"&&project.client_id!==a.id)return bad("You no longer have access to this project.",403);
    if(a.role==="editor"){
-    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(session.project_id,a.id).first();
-    if(!assignment)return bad("Your project assignment is no longer active.",403);
+    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(session.assignment_id,session.project_id,a.id).first();
+    if(!assignment)return bad("The original project assignment is no longer eligible to finish this upload.",403);
    }
   }else{
    const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(session.assignment_id,a.id).first();
@@ -988,8 +1097,11 @@ async function handle(req,env){
   const parts=rows.results||[];
   if(parts.length!==session.expected_parts||parts.some((x,i)=>Number(x.part_number)!==i+1))return bad("Some upload parts are missing. Upload all parts before completing.",409,"parts_incomplete");
   if(parts.reduce((n,x)=>n+Number(x.size_bytes),0)!==session.total_size_bytes)return bad("Uploaded part sizes do not match the original file size.",400,"total_size_mismatch");
-  if(Number(session.active_parts||0)>0)return bad("Some file parts are still uploading. Wait for them to finish before completing.",409,"multipart_parts_in_progress");
-  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open' AND active_parts=0").bind(id).run();
+  const expiredLocks=await clearExpiredMultipartPartLocks(env,id);
+  session.active_parts=Math.max(0,Number(session.active_parts||0)-expiredLocks);
+  const activeLock=await env.DB.prepare("SELECT 1 AS active FROM multipart_upload_part_locks WHERE session_id=? LIMIT 1").bind(id).first();
+  if(Number(session.active_parts||0)>0||activeLock)return bad("Some file parts are still uploading. Wait for them to finish before completing.",409,"multipart_parts_in_progress");
+  const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completing' WHERE id=? AND status='open' AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(id,id).run();
   if(!claimed.meta?.changes)return bad("Upload completion is already in progress or file parts are still uploading.",409,"multipart_completion_conflict");
   let object;
   try{object=await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).complete(parts.map(x=>({partNumber:Number(x.part_number),etag:x.etag})));}
@@ -1006,16 +1118,16 @@ async function handle(req,env){
   try{
    if(session.purpose==="project_file"){
     const fileId=uid("file");
-    const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','submitted','quality_check','revision'))))").bind(fileId,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes,session.project_id,a.role,a.id,a.role,a.id).run();
+    const saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','submitted','quality_check','revision','approved','completed'))))").bind(fileId,a.id,session.r2_object_key,session.original_filename,session.mime_type,session.total_size_bytes,session.project_id,a.role,a.id,a.role,session.assignment_id,a.id).run();
     if(Number(saved.meta?.changes||0)!==1)throw new Error("multipart_project_access_changed");
    }else{
     const submissionId=uid("sub");
     const results=await env.DB.batch([
-     env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,x.id,?,?,COALESCE((SELECT MAX(s.version_number)+1 FROM work_submissions s WHERE s.assignment_id=x.id),1),?,'pending',?,?,? FROM assignments x WHERE x.id=? AND x.editor_id=? AND x.status IN ('active','revision')").bind(submissionId,a.id,session.r2_object_key,session.notes,session.original_filename,session.mime_type,session.total_size_bytes,session.assignment_id,a.id),
+     env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,x.id,?,?,COALESCE((SELECT MAX(s.version_number)+1 FROM work_submissions s WHERE s.assignment_id=x.id),1),?,'pending',?,?,? FROM assignments x WHERE x.id=? AND x.editor_id=? AND x.status IN ('active','revision') AND EXISTS(SELECT 1 FROM projects p WHERE p.id=x.project_id AND p.status IN ('assigned','in_progress','revision'))").bind(submissionId,a.id,session.r2_object_key,session.notes,session.original_filename,session.mime_type,session.total_size_bytes,session.assignment_id,a.id),
      env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(session.assignment_id,a.id,submissionId,session.assignment_id),
-     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id)").bind(session.project_id,submissionId)
+     env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('assigned','in_progress','revision') AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.assignment_id=? AND x.project_id=projects.id AND x.status='submitted')").bind(session.project_id,submissionId,session.assignment_id)
     ]);
-    if(Number(results?.[0]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
+    if(Number(results?.[0]?.meta?.changes||0)!==1||Number(results?.[1]?.meta?.changes||0)!==1||Number(results?.[2]?.meta?.changes||0)!==1)throw new Error("multipart_assignment_state_changed");
    }
    const marked=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='completed',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='completing'").bind(id).run();
    if(Number(marked.meta?.changes||0)!==1)throw new Error("multipart_session_state_changed");
@@ -1029,9 +1141,11 @@ async function handle(req,env){
   const project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectId).first();
   if(!project)return bad("Project not found.",404);
   if(a.role==="client"&&project.client_id!==a.id)return bad("You cannot upload to this project.",403);
+  let assignmentId=null;
   if(a.role==="editor"){
-   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision')").bind(projectId,a.id).first();
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','revision')").bind(projectId,a.id).first();
    if(!assignment)return bad("Only the assigned editor can upload to this project.",403);
+   assignmentId=assignment.id;
   }
   const size=Number(req.headers.get("content-length")||0),mime=txt(req.headers.get("content-type"),100).split(";")[0].toLowerCase();
   if(!size||size>90*1024*1024)return bad("File must include Content-Length and be 90 MB or smaller for this staging uploader.",413);
@@ -1057,15 +1171,25 @@ async function handle(req,env){
    await env.MEDIA.delete(key);
    return bad("Uploaded byte count does not match Content-Length. Please retry the upload.",400,"content_length_mismatch");
   }
-  await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) VALUES(?,?,?,?,?,?,?,'assigned_editor')").bind(fileId,projectId,a.id,key,name,mime,actualSize).run();
+  let saved;
+  try{
+   saved=await env.DB.prepare("INSERT INTO project_files(id,project_id,uploaded_by,r2_object_key,original_filename,mime_type,size_bytes,access_scope) SELECT ?,p.id,?,?,?,?,?,'assigned_editor' FROM projects p WHERE p.id=? AND ((?='client' AND p.client_id=?) OR (?='editor' AND EXISTS(SELECT 1 FROM assignments x WHERE x.id=? AND x.project_id=p.id AND x.editor_id=? AND x.status IN ('active','revision'))) OR ?='admin')").bind(fileId,a.id,key,name,mime,actualSize,projectId,a.role,a.id,a.role,assignmentId,a.id,a.role).run();
+  }catch(error){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"project_upload_orphan_cleanup_failed",project_id:projectId,file_id:fileId,error:String(cleanupError?.message||cleanupError)}));}
+   throw error;
+  }
+  if(Number(saved.meta?.changes||0)!==1){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"project_upload_orphan_cleanup_failed",project_id:projectId,file_id:fileId,error:String(cleanupError?.message||cleanupError)}));}
+   return bad("Project access changed while the file was uploading. The file was discarded; please refresh and retry.",403,"project_upload_access_changed");
+  }
   await log(env,a.id,"project_file_uploaded","project_file",fileId,{project_id:projectId,size_bytes:size,mime_type:mime});
   return out({ok:true,file_id:fileId,filename:name,size_bytes:size,status:"stored_privately"},201);
  }
  const projectFiles=p.match(/^\/v1\/projects\/([\w-]+)\/files$/);
  if(m==="GET"&&projectFiles){
-  const a=await user(req,env,["client","editor","admin","staff"]),project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectFiles[1]).first();
+  const a=await user(req,env,["client","editor","admin"]),project=await env.DB.prepare("SELECT id,client_id FROM projects WHERE id=?").bind(projectFiles[1]).first();
   if(!project)return bad("Project not found.",404);
-  let allowed=a.role==="admin"||a.role==="staff"||a.id===project.client_id;
+  let allowed=a.role==="admin"||a.id===project.client_id;
   if(a.role==="editor"){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(project.id,a.id).first();allowed=!!assignment;}
   if(!allowed)return bad("You cannot view files for this project.",403);
   const r=await env.DB.prepare("SELECT id,original_filename,mime_type,size_bytes,created_at FROM project_files WHERE project_id=? ORDER BY created_at ASC").bind(project.id).all();
@@ -1112,12 +1236,13 @@ async function handle(req,env){
    
    const seq=await env.DB.prepare("SELECT COALESCE(MAX(request_number),0)+1 AS n FROM client_revision_requests WHERE project_id=?").bind(project.id).first(),requestId=uid("crv"),requestNumber=Number(seq?.n||1);
    try{
-    await env.DB.batch([
-     env.DB.prepare("INSERT INTO client_revision_requests(id,project_id,assignment_id,submission_id,client_id,request_number,notes,status) VALUES(?,?,?,?,?,?,?,'open')").bind(requestId,project.id,latest.assignment_id,latest.submission_id,a.id,requestNumber,note),
-     env.DB.prepare("UPDATE work_submissions SET qc_status='changes_requested' WHERE id=? AND qc_status='approved'").bind(latest.submission_id),
-     env.DB.prepare("UPDATE assignments SET status='revision' WHERE id=? AND status='approved'").bind(latest.assignment_id),
-     env.DB.prepare("UPDATE projects SET status='revision',client_visible_status='revision',client_approved_at=NULL,client_approved_by=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review'").bind(project.id)
+    const results=await env.DB.batch([
+     env.DB.prepare("INSERT INTO client_revision_requests(id,project_id,assignment_id,submission_id,client_id,request_number,notes,status) SELECT ?,?,?,?,?,?,?,'open' WHERE EXISTS(SELECT 1 FROM projects WHERE id=? AND client_id=? AND status='client_review') AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.qc_status='approved' AND x.id=? AND x.status='approved')").bind(requestId,project.id,latest.assignment_id,latest.submission_id,a.id,requestNumber,note,project.id,a.id,latest.submission_id,latest.assignment_id),
+     env.DB.prepare("UPDATE work_submissions SET qc_status='changes_requested' WHERE id=? AND qc_status='approved' AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?)").bind(latest.submission_id,requestId),
+     env.DB.prepare("UPDATE assignments SET status='revision' WHERE id=? AND status='approved' AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.id=? AND s.assignment_id=assignments.id AND s.qc_status='changes_requested') AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?)").bind(latest.assignment_id,latest.submission_id,requestId),
+     env.DB.prepare("UPDATE projects SET status='revision',client_visible_status='revision',client_approved_at=NULL,client_approved_by=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review' AND EXISTS(SELECT 1 FROM client_revision_requests WHERE id=?) AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.qc_status='changes_requested' AND x.status='revision')").bind(project.id,requestId,latest.submission_id)
     ]);
+    if(results.some((r)=>Number(r?.meta?.changes||0)!==1))return bad("The delivery or project state changed before the revision request could be applied. Refresh and retry.",409,"client_revision_conflict");
    }catch(error){return bad("Revision request could not be recorded; refresh the project and retry.",409,"client_revision_conflict");}
    await log(env,a.id,"client_revision_requested","project",project.id,{assignment_id:latest.assignment_id,submission_id:latest.submission_id,request_number:requestNumber,notes:note});
    return out({ok:true,status:"revision_requested",revision_request_id:requestId,request_number:requestNumber,remaining_revisions:Math.max(0,included-used-1)});
@@ -1139,17 +1264,20 @@ async function handle(req,env){
   }
   if(quote.currency!==latest.fee_currency||Number(quote.base_cost_minor)!==Number(latest.proposed_fee_minor))return bad("Editor fee does not match the accepted client quotation base cost. Finance must reconcile this before approval.",409,"payout_amount_mismatch");
   await env.DB.prepare("UPDATE client_quotes SET payment_status='paid',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(quote.id).run();
-  const existingPayout=await env.DB.prepare("SELECT id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  const existingPayout=await env.DB.prepare("SELECT id,project_id,editor_id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  if(existingPayout&&(existingPayout.project_id!==project.id||existingPayout.editor_id!==latest.editor_id||Number(existingPayout.amount_minor)!==Number(latest.proposed_fee_minor)||existingPayout.currency!==latest.fee_currency))return bad("An existing payout does not match the approved project and editor fee. Finance reconciliation is required.",409,"payout_record_mismatch");
   if(existingPayout?.status==="cancelled")return bad("The payout for this offer was cancelled; Finance must review before completing the project.",409,"payout_cancelled");
   const payoutId=existingPayout?.id||uid("pyo");
-  await env.DB.batch([
-   env.DB.prepare("UPDATE projects SET status='completed',client_visible_status='completed',client_approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),client_approved_by=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review'").bind(a.id,project.id),
-   env.DB.prepare("UPDATE assignments SET status='completed' WHERE id=? AND status='approved'").bind(latest.assignment_id),
-   env.DB.prepare("INSERT OR IGNORE INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by,note) VALUES(?,?,?,?,?,?,'pending_approval',?,?)").bind(payoutId,latest.offer_id,project.id,latest.editor_id,latest.proposed_fee_minor,latest.fee_currency,a.id,"Created after client approval and full quote payment."),
-   env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE project_id=? AND status IN ('open','in_progress')").bind(project.id)
+  const approvalResults=await env.DB.batch([
+   env.DB.prepare("UPDATE projects SET status='completed',client_visible_status='completed',client_approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),client_approved_by=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='client_review' AND EXISTS(SELECT 1 FROM assignments x JOIN project_offers o ON o.id=x.offer_id WHERE x.id=? AND x.status='approved' AND o.status='assigned')").bind(a.id,project.id,latest.assignment_id),
+   env.DB.prepare("UPDATE assignments SET status='completed' WHERE id=? AND status='approved' AND EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed')").bind(latest.assignment_id,project.id),
+   env.DB.prepare("INSERT OR IGNORE INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by,note) SELECT ?,?,?,?,?,?,'pending_approval',?,? WHERE EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed') AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND status='completed')").bind(payoutId,latest.offer_id,project.id,latest.editor_id,latest.proposed_fee_minor,latest.fee_currency,a.id,"Created after client approval and full quote payment.",project.id,latest.assignment_id),
+   env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE project_id=? AND status IN ('open','in_progress') AND EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed')").bind(project.id,project.id)
   ]);
-  const payout=await env.DB.prepare("SELECT id,amount_minor,currency,status FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  if(Number(approvalResults?.[0]?.meta?.changes||0)!==1||Number(approvalResults?.[1]?.meta?.changes||0)!==1)return bad("The project approval state changed before all workflow records could be updated. Refresh the project.",409,"client_approval_conflict");
+  const payout=await env.DB.prepare("SELECT id,offer_id,project_id,editor_id,amount_minor,currency,status FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
   if(!payout)return bad("Project approval succeeded but payout creation needs Finance reconciliation.",500,"payout_creation_failed");
+  if(payout.project_id!==project.id||payout.editor_id!==latest.editor_id||payout.offer_id!==latest.offer_id||Number(payout.amount_minor)!==Number(latest.proposed_fee_minor)||payout.currency!==latest.fee_currency)return bad("Project approval succeeded but the payout record does not match the approved editor fee. Finance reconciliation is required.",500,"payout_record_mismatch");
   await log(env,a.id,"client_project_approved","project",project.id,{quote_id:quote.id,assignment_id:latest.assignment_id,payout_id:payout.id,paid_minor:paid});
   if(!existingPayout)await log(env,a.id,"editor_payout_created","editor_payout",payout.id,{offer_id:latest.offer_id,amount_minor:payout.amount_minor,currency:payout.currency});
   return out({ok:true,status:"completed",project_code:project.public_project_code,payout_id:payout.id,payout_amount_minor:payout.amount_minor,currency:payout.currency,payout_status:payout.status,payment_status:"paid"});
@@ -1173,26 +1301,52 @@ async function handle(req,env){
  if(m==="PUT"&&p.startsWith("/v1/assignments/")&&p.endsWith("/submissions")){
   if(!env.MEDIA)return bad("Private media storage is not configured.",503);
   const assignmentId=p.split("/")[3],a=await user(req,env,["editor"]);
-  const assignment=await env.DB.prepare("SELECT id,project_id,status FROM assignments WHERE id=? AND editor_id=? AND status IN ('active','revision')").bind(assignmentId,a.id).first();
-  if(!assignment)return bad("Assignment is not active for this editor.",403);
+  const assignment=await env.DB.prepare("SELECT a.id,a.project_id,a.status,p.status AS project_status FROM assignments a JOIN projects p ON p.id=a.project_id WHERE a.id=? AND a.editor_id=? AND a.status IN ('active','revision') AND p.status IN ('assigned','in_progress','revision')").bind(assignmentId,a.id).first();
+  if(!assignment)return bad("Assignment or project is not active for this editor.",403);
   const size=Number(req.headers.get("content-length")||0),mime=txt(req.headers.get("content-type"),100).split(";")[0].toLowerCase();
-  if(!size||size>90*1024*1024)return bad("Submission must be 90 MB or smaller in this staging uploader.",413);
+  if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024)return bad("Submission must include a valid Content-Length and be 90 MB or smaller in this staging uploader.",413);
   const allowed=["video/mp4","video/quicktime","video/x-matroska","audio/mpeg","audio/wav","audio/x-wav","image/jpeg","image/png","application/pdf","application/zip","application/octet-stream"];
   if(!allowed.includes(mime))return bad("Submission file type is not allowed.",415);
   const last=await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS n FROM work_submissions WHERE assignment_id=?").bind(assignmentId).first(),version=Number(last.n)+1;
-  const rawName=txt(req.headers.get("x-file-name"),180)||"submission.bin",name=rawName.split(/[\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,140)||"submission.bin",submissionId=uid("sub"),key="assignments/"+assignmentId+"/submissions/"+version+"/"+submissionId+"/"+name;
-  const saved=await env.MEDIA.put(key,req.body,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});
-  if(saved.size>90*1024*1024){await env.MEDIA.delete(key);return bad("Submission exceeds the staging upload size limit.",413);}
-  await env.DB.batch([
-   env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) VALUES(?,?,?,?,?,?,'pending',?,?,?)").bind(submissionId,assignmentId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,saved.size),
-   env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=?").bind(assignmentId),
-   env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(assignment.project_id)
-  ]);
-  await log(env,a.id,"work_submission_uploaded","submission",submissionId,{assignment_id:assignmentId,version});
+  const rawName=txt(req.headers.get("x-file-name"),180)||"submission.bin",name=rawName.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,140)||"submission.bin",submissionId=uid("sub"),key="assignments/"+assignmentId+"/submissions/"+version+"/"+submissionId+"/"+name;
+  let actualSize=0;
+  const limitedBody=req.body.pipeThrough(new TransformStream({
+   transform(chunk,controller){
+    actualSize+=chunk.byteLength;
+    if(actualSize>90*1024*1024){controller.error(new Error("upload_too_large"));return;}
+    controller.enqueue(chunk);
+   }
+  }));
+  try{await env.MEDIA.put(key,limitedBody,{httpMetadata:{contentType:mime,contentDisposition:"attachment; filename*=UTF-8''"+encodeURIComponent(name)}});}
+  catch(error){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   if(String(error?.message||"").includes("upload_too_large"))return bad("Actual submission size exceeds the 90 MB staging limit.",413,"file_too_large");
+   throw error;
+  }
+  if(actualSize!==size){
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   return bad("Uploaded byte count does not match Content-Length. Please retry the submission.",400,"content_length_mismatch");
+  }
+  let results;
+  try{
+   results=await env.DB.batch([
+    env.DB.prepare("INSERT INTO work_submissions(id,assignment_id,submitted_by,r2_object_key,version_number,notes,qc_status,original_filename,mime_type,size_bytes) SELECT ?,a.id,?,?,?,?,'pending',?,?,? FROM assignments a JOIN projects p ON p.id=a.project_id WHERE a.id=? AND a.editor_id=? AND a.status IN ('active','revision') AND p.status IN ('assigned','in_progress','revision')").bind(submissionId,a.id,key,version,txt(req.headers.get("x-submission-notes"),2000)||null,name,mime,actualSize,assignmentId,a.id),
+    env.DB.prepare("UPDATE assignments SET status='submitted' WHERE id=? AND editor_id=? AND status IN ('active','revision') AND EXISTS(SELECT 1 FROM work_submissions WHERE id=? AND assignment_id=?)").bind(assignmentId,a.id,submissionId,assignmentId),
+    env.DB.prepare("UPDATE projects SET status='quality_check',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('assigned','in_progress','revision') AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND s.assignment_id=? AND x.project_id=projects.id AND x.status='submitted')").bind(assignment.project_id,submissionId,assignmentId)
+   ]);
+   if(results.some((result)=>Number(result?.meta?.changes||0)!==1))throw new Error("submission_workflow_state_changed");
+  }catch(error){
+   try{await env.DB.prepare("DELETE FROM work_submissions WHERE id=? AND assignment_id=? AND submitted_by=?").bind(submissionId,assignmentId,a.id).run();}catch(cleanupError){console.warn(JSON.stringify({event:"submission_metadata_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   try{await env.MEDIA.delete(key);}catch(cleanupError){console.warn(JSON.stringify({event:"submission_upload_cleanup_failed",assignment_id:assignmentId,submission_id:submissionId,error:String(cleanupError?.message||cleanupError)}));}
+   if(String(error?.message||"").includes("submission_workflow_state_changed"))return bad("Assignment or project state changed during submission. The uploaded file was discarded; refresh and retry.",409,"submission_state_conflict");
+   throw error;
+  }
+  await log(env,a.id,"work_submission_uploaded","submission",submissionId,{assignment_id:assignmentId,version,size_bytes:actualSize});
   return out({ok:true,submission_id:submissionId,version,status:"pending_quality_check"},201);
  }
  if(m==="GET"&&p==="/v1/admin/submissions/pending"){
-  await user(req,env,["admin","staff"]);
+  // Staff QC visibility stays fail-closed until a staff-to-department assignment model exists.
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT s.id,s.assignment_id,s.version_number,s.notes,s.submitted_at,s.original_filename,s.mime_type,s.size_bytes,a.project_id,a.editor_id,p.public_project_code,p.title,e.public_editor_code,e.display_name FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id JOIN editor_profiles e ON e.user_id=a.editor_id WHERE s.qc_status='pending' ORDER BY s.submitted_at ASC LIMIT 100").all();
   return out({ok:true,submissions:r.results||[]});
  }
@@ -1202,17 +1356,21 @@ async function handle(req,env){
   if(!["approved","changes_requested","rejected"].includes(status))return bad("Invalid QC decision.");
   const sub=await env.DB.prepare("SELECT s.id,s.assignment_id,a.project_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id WHERE s.id=? AND s.qc_status='pending'").bind(qc[1]).first();
   if(!sub)return bad("Submission is not awaiting QC.",409);
-  await env.DB.batch([
-   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=?").bind(status,qc[1]),
-   env.DB.prepare("UPDATE assignments SET status=? WHERE id=?").bind(status==="approved"?"approved":status==="changes_requested"?"revision":"active",sub.assignment_id),
-   env.DB.prepare("UPDATE projects SET status=?,client_visible_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status==="approved"?"client_review":status==="changes_requested"?"revision":"in_progress",status==="approved"?"reviewing":"in_progress",sub.project_id)
+  const assignmentStatus=status==="approved"?"approved":status==="changes_requested"?"revision":"active";
+  const projectStatus=status==="approved"?"client_review":status==="changes_requested"?"revision":"in_progress";
+  const clientVisibleStatus=status==="approved"?"reviewing":"in_progress";
+  const results=await env.DB.batch([
+   env.DB.prepare("UPDATE work_submissions SET qc_status=? WHERE id=? AND qc_status='pending' AND EXISTS(SELECT 1 FROM assignments x JOIN projects p ON p.id=x.project_id WHERE x.id=work_submissions.assignment_id AND x.status='submitted' AND p.status IN ('quality_check','assigned','in_progress','revision'))").bind(status,qc[1]),
+   env.DB.prepare("UPDATE assignments SET status=? WHERE id=? AND status='submitted' AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.id=? AND s.assignment_id=assignments.id AND s.qc_status=?)").bind(assignmentStatus,sub.assignment_id,qc[1],status),
+   env.DB.prepare("UPDATE projects SET status=?,client_visible_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND EXISTS(SELECT 1 FROM work_submissions s JOIN assignments x ON x.id=s.assignment_id WHERE s.id=? AND x.project_id=projects.id AND s.qc_status=? AND x.status=?)").bind(projectStatus,clientVisibleStatus,sub.project_id,qc[1],status,assignmentStatus)
   ]);
+  if(Number(results?.[0]?.meta?.changes||0)!==1||Number(results?.[1]?.meta?.changes||0)!==1||Number(results?.[2]?.meta?.changes||0)!==1)return bad("QC review state changed before all workflow records could be updated. Refresh the submission before retrying.",409,"qc_review_conflict");
   if(status==="approved")await env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),handled_by=? WHERE assignment_id=? AND status IN ('open','in_progress')").bind(a.id,sub.assignment_id).run();
   await log(env,a.id,"quality_review_completed","submission",qc[1],{status});
   return out({ok:true,status});
  }
  if(m==="GET"&&p==="/v1/admin/deposits/refunds/eligible"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT p.id AS payment_id,p.amount_minor,p.currency,p.provider_payment_id,p.created_at AS paid_at,o.id AS offer_id,pr.id AS project_id,pr.public_project_code,pr.title,e.display_name,e.public_editor_code,s.id AS approved_submission_id,s.submitted_at AS quality_approved_at FROM payments p JOIN project_offers o ON o.id=p.offer_id JOIN projects pr ON pr.id=o.project_id JOIN editor_profiles e ON e.user_id=p.user_id JOIN assignments a ON a.offer_id=o.id AND a.editor_id=p.user_id JOIN work_submissions s ON s.assignment_id=a.id AND s.qc_status='approved' WHERE p.payment_type='editor_security_deposit' AND p.status='succeeded' AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds x WHERE x.payment_id=p.id) GROUP BY p.id ORDER BY s.submitted_at ASC LIMIT 100").all();
   return out({ok:true,eligible:r.results||[]});
  }
@@ -1234,48 +1392,71 @@ async function handle(req,env){
   try{
    await env.DB.prepare("INSERT INTO editor_deposit_refunds(id,payment_id,editor_id,project_id,amount_minor,currency,idempotency_key,status,requested_by) VALUES(?,?,?,?,?,?,?,'requesting',?)").bind(refundId,payment.id,payment.user_id,payment.project_id,payment.amount_minor,payment.currency,idempotencyKey,a.id).run();
   }catch(e){return bad("A refund request already exists for this deposit. Check its status before taking any further action.",409,"refund_already_requested");}
-  let response;
+  const auth="Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET);
+  let response,payload;
   try{
-   response=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(payment.provider_payment_id)+"/refund",{method:"POST",headers:{Authorization:"Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET),"Content-Type":"application/json","X-Refund-Idempotency":idempotencyKey},body:JSON.stringify({amount:payment.amount_minor,notes:{csa_project_code:payment.public_project_code,csa_payment_id:payment.id,csa_reason:"Security deposit refund after CSA quality approval"}})});
+   response=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(payment.provider_payment_id)+"/refund",{method:"POST",headers:{Authorization:auth,"Content-Type":"application/json","X-Refund-Idempotency":idempotencyKey},body:JSON.stringify({amount:payment.amount_minor,notes:{csa_project_code:payment.public_project_code,csa_payment_id:payment.id,csa_reason:"Security deposit refund after CSA quality approval"}})});
   }catch(e){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(txt(String(e),1000),refundId).run();
+   const detail=JSON.stringify({stage:"refund_request",error:txt(String(e),1000),idempotency_key:idempotencyKey});
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(detail,refundId).run();
    await log(env,a.id,"editor_deposit_refund_unknown","deposit_refund",refundId,{payment_id:payment.id});
-   return bad("Razorpay response was interrupted. Refund status is marked unknown; reconcile in Razorpay before any retry.",502,"refund_status_unknown");
+   return bad("Razorpay response was interrupted. Refund status is unknown; reconcile in Razorpay before any retry.",502,"refund_status_unknown");
   }
-  const payload=await response.json().catch(()=>({}));
+  payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.id){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='failed',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(payload).slice(0,3000),refundId).run();
-   await log(env,a.id,"editor_deposit_refund_failed","deposit_refund",refundId,{payment_id:payment.id,http_status:response.status});
-   return bad("Razorpay did not accept the refund. Check Razorpay dashboard before deciding next steps.",502,"refund_provider_rejected");
+   const uncertain=response.status===409||response.status>=500;
+   const next=uncertain?"unknown":"failed";
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET status=?,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(next,JSON.stringify({http_status:response.status,response:payload,idempotency_key:idempotencyKey}).slice(0,3000),refundId).run();
+   await log(env,a.id,"editor_deposit_refund_"+next,"deposit_refund",refundId,{payment_id:payment.id,http_status:response.status});
+   return bad(uncertain?"Razorpay response is uncertain. Reconcile the same refund in Razorpay before any retry.":"Razorpay rejected the refund. Review the provider response before creating any new request.",502,uncertain?"refund_status_unknown":"refund_provider_rejected");
   }
   const providerMatches=payload.payment_id===payment.provider_payment_id&&Number(payload.amount)===Number(payment.amount_minor)&&String(payload.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
   if(!providerMatches){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId).run();
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting' AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId,payload.id,payload.id).run();
    await log(env,a.id,"editor_deposit_refund_unknown","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
    return bad("Razorpay returned a refund response that did not match the full deposit. Status is unknown; reconcile in Razorpay before any retry.",502,"refund_response_mismatch");
   }
   const refundStatus=["processed","pending"].includes(payload.status)?payload.status:"pending";
-  await env.DB.batch([
-   env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status=CASE WHEN status IN ('processed','failed') THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,refundStatus,JSON.stringify(payload).slice(0,3000),refundId),
-   ...(refundStatus==="processed"?[
-    env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payment.id),
+  const providerResponse=JSON.stringify(payload).slice(0,3000);
+  const saved=await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('requesting','pending','unknown','processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(payload.id,refundStatus,providerResponse,refundId,payload.id,payload.id,payload.id).run();
+  const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency FROM editor_deposit_refunds WHERE id=?").bind(refundId).first();
+  if(!persistedRefund||persistedRefund.provider_refund_id!==payload.id||Number(persistedRefund.amount_minor)!==Number(payment.amount_minor)||String(persistedRefund.currency).toUpperCase()!==String(payment.currency).toUpperCase()){
+   await log(env,a.id,"editor_deposit_refund_conflict","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
+   return bad("Razorpay accepted the refund but CSA could not confirm the matching refund record. Finance reconciliation is required.",409,"refund_persistence_conflict");
+  }
+  const finalStatus=persistedRefund.status;
+  if(finalStatus==="processed"){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','refunded')").bind(payment.id),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full security deposit refunded after CSA quality approval; Razorpay refund "+payload.id,a.id)
-   ]:[])
-  ]);
-  await log(env,a.id,"editor_deposit_refund_initiated","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id,status:refundStatus});
-  return out({ok:true,refund_id:refundId,provider_refund_id:payload.id,status:refundStatus,amount_minor:payment.amount_minor,currency:payment.currency});
+   ]);
+   const [persistedPayment,ledger]=await Promise.all([
+    env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(payment.id).first(),
+    env.DB.prepare("SELECT amount_minor,currency,editor_id,project_id,offer_id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first()
+   ]);
+   if(persistedPayment?.status!=="refunded"||!ledger||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
+    await log(env,a.id,"editor_deposit_refund_ledger_conflict","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
+    return bad("Razorpay processed the refund but payment or deposit ledger verification failed. Finance reconciliation is required.",409,"refund_ledger_conflict");
+   }
+  }
+  await log(env,a.id,"editor_deposit_refund_initiated","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id,status:finalStatus});
+  return out({ok:true,refund_id:refundId,provider_refund_id:payload.id,status:finalStatus,amount_minor:payment.amount_minor,currency:payment.currency});
  }
  const fileMatch=p.match(/^\/v1\/files\/([\w-]+)$/);
  if(m==="GET"&&fileMatch){
   if(!env.MEDIA&&!env.LEGACY_VIDEO_BUCKET)return bad("Private media storage is not configured.",503);
-  const a=await user(req,env,["client","editor","admin","staff"]);
+  // Staff file access stays fail-closed until per-user project/department grants are implemented.
+  const a=await user(req,env,["client","editor","admin"]);
   let file=await env.DB.prepare("SELECT f.id,f.project_id,f.uploaded_by,f.r2_object_key,f.original_filename,f.mime_type,f.size_bytes,f.access_scope,p.client_id,'source' AS kind FROM project_files f JOIN projects p ON p.id=f.project_id WHERE f.id=?").bind(fileMatch[1]).first();
   if(!file)file=await env.DB.prepare("SELECT s.id,a.project_id,s.submitted_by AS uploaded_by,s.r2_object_key,s.original_filename,s.mime_type,s.size_bytes,'admin_only' AS access_scope,p.client_id,'submission' AS kind,s.qc_status,a.editor_id FROM work_submissions s JOIN assignments a ON a.id=s.assignment_id JOIN projects p ON p.id=a.project_id WHERE s.id=?").bind(fileMatch[1]).first();
   if(!file)return bad("File not found.",404);
-  if(a.role==="admin"&&!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);
-  let allowed=a.role==="admin"||a.role==="staff"||a.id===file.client_id||a.id===file.uploaded_by;
-  if(a.role==="editor"&&!allowed){const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();allowed=!!assignment&&file.access_scope==="assigned_editor";}
-  if(a.role==="client"&&file.kind==="submission")allowed=allowed&&file.qc_status==="approved";
+  if(a.role==="admin"){if(!globalAdminCan(a,file.kind==="submission"?"content.manage":"projects.manage"))return bad("Your Global admin role cannot access this file type.",403);if(a.source_role!=="super_admin"){if(!a.source_admin_id)return bad("Department access is not configured for this admin.",403,"department_access_missing");const scope=await env.DB.prepare("SELECT 1 AS ok FROM project_department_routes dr JOIN global_admin_department_access da ON da.department_id=dr.department_id JOIN global_departments d ON d.id=dr.department_id WHERE dr.project_id=? AND da.source_admin_id=? AND d.status='active' LIMIT 1").bind(file.project_id,a.source_admin_id).first();if(!scope)return bad("This file belongs to a project outside your department access.",403,"department_scope_denied");}}
+  let eligibleAssignment=false;
+  if(a.role==="editor"){
+   const assignment=await env.DB.prepare("SELECT id FROM assignments WHERE project_id=? AND editor_id=? AND status IN ('active','submitted','quality_check','revision','approved','completed')").bind(file.project_id,a.id).first();
+   eligibleAssignment=!!assignment;
+  }
+  const allowed=canDownloadPrivateFile(a,file,eligibleAssignment);
   if(!allowed)return bad("You do not have permission to access this file.",403);
   const legacyObject=file.r2_object_key.startsWith("legacyvideo/");
   const object=legacyObject?await env.LEGACY_VIDEO_BUCKET?.get(file.r2_object_key.slice("legacyvideo/".length)):await env.MEDIA?.get(file.r2_object_key);if(!object)return bad("Stored object is missing.",404);
@@ -1371,6 +1552,7 @@ async function handle(req,env){
   const policy=await env.DB.prepare("SELECT client_advance_bps,status FROM csa_pricing_policies WHERE currency=?").bind(quote.currency).first();
   if(!policy||policy.status!=="active"||!Number.isInteger(policy.client_advance_bps))return bad("Client advance percentage is not configured by Super Admin for this currency.",409,"client_payment_policy_unconfigured");
   const paidRow=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS paid FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(quote.id).first(),paid=Number(paidRow?.paid||0),remaining=quote.total_amount_minor-paid;
+  if(paid>Number(quote.total_amount_minor))return bad("Existing client payments exceed the quotation total. Finance reconciliation is required before another checkout.",409,"quote_payment_overpayment");
   if(remaining<=0){await env.DB.prepare("UPDATE client_quotes SET payment_status='paid' WHERE id=?").bind(quote.id).run();return out({ok:true,already_paid:true,payment_status:"paid"});}
   const type=paid===0?"client_advance":"client_balance",amount=paid===0?Math.min(remaining,Math.max(1,Math.ceil(quote.total_amount_minor*policy.client_advance_bps/10000))):remaining;
   
@@ -1397,11 +1579,21 @@ async function handle(req,env){
   const expected=await hmacHex(env.RAZORPAY_KEY_SECRET,orderId+"|"+paymentId);if(!constantTime(expected,signature))return bad("Razorpay payment signature did not match.",400,"signature_invalid");
   const pr=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(paymentId),{headers:{Authorization:"Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET)}}),payment=await pr.json().catch(()=>({}));
   if(!pr.ok||payment.order_id!==orderId||payment.amount!==record.amount_minor||String(payment.currency||"").toUpperCase()!==record.currency||payment.status!=="captured")return bad("Razorpay has not confirmed the captured client payment. Quote remains unpaid/partial.",409,"payment_not_captured");if(record.status==="succeeded"&&record.provider_payment_id!==paymentId)return bad("A different captured payment is already recorded for this order.",409,"payment_already_settled");
-  await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(paymentId,record.id).run();
+  if(record.status!=="succeeded"){
+   const settled=await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(paymentId,record.id,paymentId).run();
+   if(Number(settled.meta?.changes||0)!==1){
+    const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+    if(latest?.status!=="succeeded"||latest.provider_payment_id!==paymentId)return bad("Another payment verification changed this order. Reconcile the provider payment before retrying.",409,"payment_verification_conflict");
+   }
+  }
+  const verified=await env.DB.prepare("SELECT status,provider_payment_id,quote_id FROM payments WHERE id=? AND user_id=?").bind(record.id,a.id).first();
+  if(!verified||verified.status!=="succeeded"||verified.provider_payment_id!==paymentId||verified.quote_id!==record.quote_id)return bad("Captured payment could not be confirmed in the CSA ledger. Reconciliation is required.",409,"payment_ledger_conflict");
   const paidRow=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS paid FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor FROM client_quotes WHERE id=? AND client_id=?").bind(record.quote_id,a.id).first();
   if(!quote)return bad("Client quotation record not found.",404);
+  if(Number(paidRow?.paid||0)>Number(quote.total_amount_minor))return bad("Captured client payments exceed the quotation total. Finance reconciliation is required.",409,"quote_payment_overpayment");
   const paymentStatus=Number(paidRow?.paid||0)>=quote.total_amount_minor?"paid":"partial";
-  await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(paymentStatus,record.quote_id).run();
+  const quoteUpdated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,a.id).run();
+  if(Number(quoteUpdated.meta?.changes||0)!==1)return bad("Captured payment is recorded, but the quotation payment summary needs reconciliation.",409,"quote_payment_summary_conflict");
   await log(env,a.id,"client_quote_payment_verified","payment",record.id,{quote_id:record.quote_id,payment_type:record.payment_type,payment_status:paymentStatus});
   return out({ok:true,status:"captured",payment_status:paymentStatus,paid_minor:Number(paidRow?.paid||0),total_minor:quote.total_amount_minor});
  }
@@ -1561,14 +1753,26 @@ async function handle(req,env){
   const payment=await pr.json();
   if(!pr.ok||payment.order_id!==orderId||payment.amount!==record.amount_minor||payment.currency!==record.currency||payment.status!=="captured")return bad("Razorpay has not confirmed a captured payment. Assignment remains locked.",409,"payment_not_captured");if(record.status==="succeeded"&&record.provider_payment_id!==paymentId)return bad("A different captured payment is already recorded for this order.",409,"payment_already_settled");
   if(record.status!=="succeeded"){
-   await env.DB.batch([
-    env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(paymentId,record.id),
+   const settled=await env.DB.batch([
+    env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(paymentId,record.id,paymentId),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_received',?,?,?,?)").bind(uid("dep"),a.id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Razorpay captured payment",a.id),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_locked',?,?,?,?)").bind(uid("dep"),a.id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Locked to project pending CSA release/refund decision",a.id),
     env.DB.prepare("UPDATE project_offers SET status='ready_for_assignment' WHERE id=? AND status='deposit_pending'").bind(record.offer_id)
    ]);
+   if(Number(settled?.[0]?.meta?.changes||0)!==1||Number(settled?.[1]?.meta?.changes||0)!==1||Number(settled?.[2]?.meta?.changes||0)!==1||Number(settled?.[3]?.meta?.changes||0)!==1){
+    const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+    if(latest?.status!=="succeeded"||latest.provider_payment_id!==paymentId)return bad("Another deposit verification changed this order. Reconcile the provider payment before retrying.",409,"deposit_verification_conflict");
+    return bad("Deposit was captured but its ledger or offer transition needs Finance reconciliation.",409,"deposit_ledger_conflict");
+   }
+   const verified=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=? AND user_id=?").bind(record.id,a.id).first();
+   const offerState=await env.DB.prepare("SELECT status FROM project_offers WHERE id=? AND editor_id=?").bind(record.offer_id,a.id).first();
+   if(verified?.status!=="succeeded"||verified.provider_payment_id!==paymentId||offerState?.status!=="ready_for_assignment")return bad("Captured deposit could not be confirmed across the payment and offer records. Finance reconciliation is required.",409,"deposit_state_conflict");
    await log(env,a.id,"razorpay_deposit_verified","payment",record.id,{provider_payment_id:paymentId});
   }
+  const ledgerRows=await env.DB.prepare("SELECT entry_type,editor_id,project_id,offer_id,amount_minor,currency FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).all();
+  const exactLedger=(kind)=>ledgerRows?.results?.filter(row=>row.entry_type===kind&&row.editor_id===a.id&&row.project_id===record.project_id&&row.offer_id===record.offer_id&&Number(row.amount_minor)===Number(record.amount_minor)&&String(row.currency||"").toUpperCase()===String(record.currency||"").toUpperCase()).length===1;
+  const finalOffer=await env.DB.prepare("SELECT status FROM project_offers WHERE id=? AND editor_id=? AND project_id=?").bind(record.offer_id,a.id,record.project_id).first();
+  if(ledgerRows?.results?.length!==2||!exactLedger("deposit_received")||!exactLedger("deposit_locked")||!["ready_for_assignment","assigned","accepted"].includes(finalOffer?.status))return bad("Captured deposit verification does not match its exact ledger and offer state. Finance reconciliation is required.",409,"deposit_ledger_readback_conflict");
   return out({ok:true,status:"captured",next_step:"await_csa_assignment"});
  }
  if(m==="POST"&&p==="/v1/webhooks/razorpay"){
@@ -1578,52 +1782,154 @@ async function handle(req,env){
   const body=JSON.parse(raw),event=txt(body.event,100);
   const refundEntity=body.payload?.refund?.entity;
   if(event.startsWith("refund.")&&refundEntity?.payment_id){
+   const clientPayment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type IN ('client_advance','client_balance')").bind(refundEntity.payment_id).first();
+   if(clientPayment){
+    const eventPayload=JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null,request_id:refundEntity.notes?.csa_refund_request_id??null});
+    try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,clientPayment.id,eventPayload).run();}
+    catch(e){
+     if(!String(e.message||"").includes("UNIQUE"))throw e;
+     const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+     if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==clientPayment.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted refund payload.",409,"webhook_event_conflict");
+     // Exact duplicate payloads are safely reprocessed; downstream refund writes are idempotent and read back.
+    }
+    const requestId=txt(refundEntity.notes?.csa_refund_request_id,120);
+    const refundRows=requestId?await env.DB.prepare("SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?").bind(requestId,clientPayment.id).all():await env.DB.prepare("SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?").bind(clientPayment.id,refundEntity.id).all();
+    const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
+    if(!refund)return out({ok:true,ignored:true,reason:"No uniquely matching CSA client refund request was found; Finance reconciliation is required."});
+    const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor);
+    const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase();
+    const sourceMatches=refund.client_id===clientPayment.user_id&&refund.project_id===clientPayment.project_id;
+    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
+    if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
+     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
+     await env.DB.prepare("UPDATE client_refund_requests SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id).run();
+     await log(env,clientPayment.user_id,"client_refund_webhook_mismatch","client_refund",refund.id,detail);
+     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference mismatch requires Finance reconciliation."});
+    }
+    const incoming=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"processing";
+    const responseJson=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
+    await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN COALESCE(processed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(refundEntity.id,incoming,incoming,responseJson,incoming,refund.id,refundEntity.id,refundEntity.id,refundEntity.id).run();
+    const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refund.id,clientPayment.id).first();
+    if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id||Number(persistedRefund.amount_minor)!==Number(refund.amount_minor)||String(persistedRefund.currency).toUpperCase()!==String(refund.currency).toUpperCase()){
+     await log(env,clientPayment.user_id,"client_refund_webhook_conflict","client_refund",refund.id,{provider_refund_id:refundEntity.id});
+     return bad("Client refund webhook could not be reconciled to its request. Finance review is required.",409,"client_refund_webhook_conflict");
+    }
+    const finalStatus=persistedRefund.status;
+    if(finalStatus==="processed"){
+     const paymentUpdate=await env.DB.prepare("UPDATE payments SET status=CASE WHEN (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')>=amount_minor THEN 'refunded' ELSE 'partially_refunded' END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded') AND (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')<=amount_minor").bind(clientPayment.id,clientPayment.id,clientPayment.id).run();
+     const savedPayment=await env.DB.prepare("SELECT status,amount_minor,(SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=payments.id AND status='processed') AS processed_total_minor FROM payments WHERE id=?").bind(clientPayment.id).first();
+     const processedTotal=Number(savedPayment?.processed_total_minor||0);
+     if(processedTotal>Number(savedPayment?.amount_minor||clientPayment.amount_minor)){
+      await log(env,clientPayment.user_id,"client_refund_over_refund_webhook","client_refund",refund.id,{payment_id:clientPayment.id,provider_refund_id:refundEntity.id,processed_refund_total_minor:processedTotal,payment_amount_minor:savedPayment?.amount_minor??clientPayment.amount_minor});
+      return bad("Provider refund events exceed the original payment amount. Finance reconciliation is required.",409,"client_refund_over_refunded");
+     }
+     if(!paymentUpdate?.meta?.changes||!savedPayment||!["partially_refunded","refunded"].includes(savedPayment.status)){
+      await log(env,clientPayment.user_id,"client_refund_payment_conflict","client_refund",refund.id,{persisted_status:savedPayment?.status||null,processed_refund_total_minor:processedTotal});
+      return bad("Client refund was processed but payment totals need Finance reconciliation.",409,"client_refund_payment_conflict");
+     }
+    }
+    await log(env,clientPayment.user_id,"client_refund_webhook_"+finalStatus,"client_refund",refund.id,{payment_id:clientPayment.id,provider_refund_id:refundEntity.id,amount_minor:refund.amount_minor,currency:refund.currency});
+    return out({ok:true,processed:true,refund_status:finalStatus,refund_id:refund.id});
+   }
+  }
+  if(event.startsWith("refund.")&&refundEntity?.payment_id){
    const payment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type='editor_security_deposit'").bind(refundEntity.payment_id).first();
    if(!payment)return out({ok:true,ignored:true});
-   const refund=await env.DB.prepare("SELECT id,provider_refund_id,status FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).first();
-   try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,payment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null})).run();}
-   catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+   const refundRows=await env.DB.prepare("SELECT id,provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).all();
+   const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
+   const eventPayload=JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null});
+   try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,payment.id,eventPayload).run();}
+   catch(e){
+    if(!String(e.message||"").includes("UNIQUE"))throw e;
+    const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+    if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==payment.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted refund payload.",409,"webhook_event_conflict");
+    // Exact duplicate payloads are safely reprocessed; downstream refund writes are idempotent and read back.
+   }
    if(!refund)return out({ok:true,ignored:true,reason:"No CSA refund request exists for this payment."});
-   const amountMatches=Number(refundEntity.amount)===Number(payment.amount_minor);
-   const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
+   const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor)&&Number(refund.amount_minor)===Number(payment.amount_minor);
+   const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase()&&String(refund.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
+   const sourceMatches=refund.editor_id===payment.user_id&&refund.project_id===payment.project_id;
    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
-   if(!amountMatches||!currencyMatches||!refundIdMatches){
-    const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:payment.amount_minor,expected_currency:payment.currency,refund_id_conflict:!refundIdMatches};
-    await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(JSON.stringify(detail).slice(0,3000),payment.id).run();
+   if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
+    const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
+    await env.DB.prepare("UPDATE editor_deposit_refunds SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id,payment.id).run();
     await log(env,payment.user_id,"editor_deposit_refund_unknown","deposit_refund",payment.id,detail);
     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
    }
    const status=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"pending";
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=?,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(refundEntity.id,status,JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000),payment.id).run();
-   if(status==="processed"){
-    const existing=await env.DB.prepare("SELECT id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first();
-    if(!existing)await env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id).run();
-    await env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payment.id).run();
+   const refundResponse=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
+   // A late created/failed notification must never roll back a refund already confirmed as processed.
+   // A failed provider refund is also terminal unless Finance creates a new, separately reconciled request.
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=? AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(refundEntity.id,status,status,refundResponse,refund.id,payment.id,refundEntity.id,refundEntity.id,refundEntity.id).run();
+   const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refund.id,payment.id).first();
+   if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id||Number(persistedRefund.amount_minor)!==Number(payment.amount_minor)||String(persistedRefund.currency||"").toUpperCase()!==String(payment.currency||"").toUpperCase()||persistedRefund.editor_id!==payment.user_id||persistedRefund.project_id!==payment.project_id){
+    const detail={event,received_refund_id:refundEntity.id,persisted_refund_id:persistedRefund?.provider_refund_id||null,reason:"Refund identity changed during webhook reconciliation."};
+    await log(env,payment.user_id,"editor_deposit_refund_conflict","deposit_refund",payment.id,detail);
+    return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund identity conflict requires Finance reconciliation."});
    }
-   await log(env,payment.user_id,"editor_deposit_refund_"+status,"deposit_refund",payment.id,{provider_refund_id:refundEntity.id,amount_minor:refundEntity.amount,currency:refundEntity.currency});
-   return out({ok:true,processed:true,refund_status:status});
+   const finalStatus=persistedRefund.status;
+   if(finalStatus==="processed"){
+    await env.DB.prepare("INSERT INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) SELECT ?,?,?,?,?, 'deposit_refunded', ?, ?, ?, ? WHERE NOT EXISTS(SELECT 1 FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_released','deposit_refunded'))").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id,payment.id).run();
+    const ledgerRows=await env.DB.prepare("SELECT id,amount_minor,currency,editor_id,project_id,offer_id,COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(payment.id,payment.id).all();
+    const ledger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
+    if(!ledger||Number(ledger.records)!==1||Number(ledger.release_records)!==0||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
+     await log(env,payment.user_id,"editor_deposit_refund_ledger_conflict","deposit_refund",payment.id,{provider_refund_id:refundEntity.id});
+     return bad("Refund is processed by Razorpay but the deposit refund ledger needs Finance reconciliation.",409,"webhook_refund_ledger_conflict");
+    }
+    await env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','refunded')").bind(payment.id).run();
+    const persistedPayment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(payment.id).first();
+    if(persistedPayment?.status!=="refunded")return bad("Refund is processed but the payment status needs Finance reconciliation.",409,"webhook_refund_payment_conflict");
+   }
+   await log(env,payment.user_id,"editor_deposit_refund_"+finalStatus,"deposit_refund",payment.id,{provider_refund_id:refundEntity.id,amount_minor:refundEntity.amount,currency:refundEntity.currency});
+   return out({ok:true,processed:true,refund_status:finalStatus});
   }
   const entity=body.payload?.payment?.entity||body.payload?.order?.entity,orderId=entity?.order_id||entity?.id;
   if(!orderId)return out({ok:true,ignored:true});
   const record=await env.DB.prepare("SELECT * FROM payments WHERE provider_order_id=? AND provider='razorpay'").bind(orderId).first();
   if(!record)return out({ok:true,ignored:true});
-  try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,record.id,JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null})).run();}
-  catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+  const eventPayload=JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null,amount:entity.amount??null,currency:entity.currency??null,status:entity.status??null});
+  try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,record.id,eventPayload).run();}
+  catch(e){
+   if(!String(e.message||"").includes("UNIQUE"))throw e;
+   const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+   if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==record.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted payment payload.",409,"webhook_event_conflict");
+   // Re-run exact duplicate events so an interrupted capture can complete its idempotent ledger checks.
+  }
   if(event==="payment.captured"){
    const pid=entity.id||record.provider_payment_id;
    if(!pid||entity.status!=="captured"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())return bad("Captured webhook amount or currency mismatch.",409);
-   await env.DB.prepare("UPDATE payments SET provider_payment_id=COALESCE(provider_payment_id,?),status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(pid,record.id).run();
+   if(record.status==="succeeded"&&record.provider_payment_id!==pid)return bad("A different captured payment is already recorded for this order. Finance reconciliation is required.",409,"webhook_payment_conflict");
+   if(record.status!=="succeeded"){
+    const settled=await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(pid,record.id,pid).run();
+    if(Number(settled.meta?.changes||0)!==1){
+     const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+     if(latest?.status!=="succeeded"||latest.provider_payment_id!==pid)return bad("Webhook payment settlement raced with another payment. Reconcile the provider record.",409,"webhook_payment_conflict");
+    }
+   }
+   const persisted=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+   if(persisted?.status!=="succeeded"||persisted.provider_payment_id!==pid)return bad("Captured webhook could not be confirmed in the CSA payment ledger.",409,"webhook_payment_ledger_conflict");
    if(record.payment_type==="editor_security_deposit"){
-    await env.DB.batch([
+    const ledger=await env.DB.batch([
      env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_received',?,?,?,?)").bind(uid("dep"),record.user_id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Razorpay webhook captured payment",record.user_id),
      env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_locked',?,?,?,?)").bind(uid("dep"),record.user_id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Locked to project pending CSA release/refund decision",record.user_id),
      env.DB.prepare("UPDATE project_offers SET status='ready_for_assignment' WHERE id=? AND status='deposit_pending'").bind(record.offer_id)
     ]);
+    const ledgerRows=await env.DB.prepare("SELECT editor_id,project_id,offer_id,entry_type,amount_minor,currency FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).all();
+    const entries=ledgerRows?.results||[];
+    const exactEntry=(type)=>entries.filter(row=>row.entry_type===type&&row.editor_id===record.user_id&&row.project_id===record.project_id&&row.offer_id===record.offer_id&&Number(row.amount_minor)===Number(record.amount_minor)&&String(row.currency||"").toUpperCase()===String(record.currency||"").toUpperCase()).length===1;
+    const offerState=await env.DB.prepare("SELECT status FROM project_offers WHERE id=?").bind(record.offer_id).first();
+    if(entries.length!==2||!exactEntry("deposit_received")||!exactEntry("deposit_locked")||!["ready_for_assignment","assigned","accepted"].includes(offerState?.status))return bad("Deposit is captured but its exact ledger entries or offer transition need Finance reconciliation.",409,"webhook_deposit_ledger_conflict");
    }else if(record.quote_id&&["client_advance","client_balance"].includes(record.payment_type)){
-    const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor FROM client_quotes WHERE id=?").bind(record.quote_id).first();
-    if(quote)await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(Number(paid?.total||0)>=quote.total_amount_minor?"paid":"partial",record.quote_id).run();
+    const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor,client_id FROM client_quotes WHERE id=?").bind(record.quote_id).first();
+    if(!quote)return bad("Captured payment references a missing client quotation. Finance reconciliation is required.",409,"webhook_quote_missing");
+    if(quote.client_id!==record.user_id)return bad("Captured payment client does not match the quotation owner.",409,"webhook_quote_client_mismatch");
+    if(Number(paid?.total||0)>Number(quote.total_amount_minor))return bad("Captured client payments exceed the quotation total. Finance reconciliation is required.",409,"webhook_quote_overpayment");
+    const paymentStatus=Number(paid?.total||0)>=quote.total_amount_minor?"paid":"partial";
+    const updated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,quote.client_id).run();
+    if(Number(updated.meta?.changes||0)!==1)return bad("Captured payment is recorded but the quotation summary needs reconciliation.",409,"webhook_quote_summary_conflict");
    }
   }else if(event==="payment.failed"){
+   if(!entity.id||entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase()||(record.provider_payment_id&&record.provider_payment_id!==entity.id))return bad("Failed webhook payment identity, amount, currency or status mismatch.",409,"webhook_payment_failure_mismatch");
    await env.DB.prepare("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(record.id).run();
   }
   return out({ok:true,processed:true});
@@ -1665,56 +1971,60 @@ async function handle(req,env){
  }
  const kycPreview=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/kyc-preview$/);
  if(m==="GET"&&kycPreview){
-  const a=await user(req,env,["admin"]);const doc=await env.DB.prepare("SELECT id,r2_object_key,mime_type FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC LIMIT 1").bind(kycPreview[1]).first();
-  if(!doc)return bad("KYC document not found.",404);await log(env,a.id,"editor_kyc_document_previewed","editor_kyc",doc.id,{editor_id:kycPreview[1]});const object=await env.MEDIA.get(doc.r2_object_key);if(!object)return bad("KYC document is missing from private storage.",404);
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,kycPreview[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const doc=await env.DB.prepare("SELECT id,r2_object_key,mime_type FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(kycPreview[1]).first();
+  if(!doc)return bad("KYC document not found.",404);const object=await env.MEDIA.get(doc.r2_object_key);if(!object)return bad("KYC document is missing from private storage.",404);await log(env,a.id,"editor_kyc_document_previewed","editor_kyc",doc.id,{editor_id:kycPreview[1]});
   return new Response(object.body,{headers:{"content-type":doc.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});
  }
  if(m==="GET"&&p==="/v1/admin/editors/kyc/pending"){
-  await user(req,env,["admin"]);const r=await env.DB.prepare("SELECT d.id,d.editor_id,d.document_type,d.mime_type,d.size_bytes,d.status,d.consent_version,d.consented_at,d.created_at,u.email,e.display_name,e.legal_name,e.public_editor_code,e.country,e.city FROM editor_kyc_documents d JOIN users u ON u.id=d.editor_id JOIN editor_profiles e ON e.user_id=d.editor_id WHERE d.status IN ('pending','in_review') ORDER BY d.created_at ASC LIMIT 100").all();
+  const a=await user(req,env,["admin"]);const r=await env.DB.prepare("SELECT d.id,d.editor_id,d.document_type,d.mime_type,d.size_bytes,d.status,d.consent_version,d.consented_at,d.created_at,u.email,e.display_name,e.legal_name,e.public_editor_code,e.country,e.city FROM editor_kyc_documents d JOIN users u ON u.id=d.editor_id JOIN editor_profiles e ON e.user_id=d.editor_id WHERE d.status IN ('pending','in_review') AND NOT EXISTS(SELECT 1 FROM editor_kyc_documents newer WHERE newer.editor_id=d.editor_id AND (newer.created_at>d.created_at OR (newer.created_at=d.created_at AND newer.id>d.id))) AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY d.created_at ASC LIMIT 100").bind(a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,documents:r.results||[]});
  }
  const kycReview=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/kyc-review$/);
  if(m==="POST"&&kycReview){
-  const a=await user(req,env,["admin"]),b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,kycReview[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const b=await req.json(),status=txt(b.status,20),note=txt(b.note,1000);
   if(!["verified","rejected"].includes(status))return bad("KYC status must be verified or rejected.");if(status==="rejected"&&!note)return bad("A rejection reason is required.");
-  const doc=await env.DB.prepare("SELECT id FROM editor_kyc_documents WHERE editor_id=? AND status IN ('pending','in_review') ORDER BY created_at DESC LIMIT 1").bind(kycReview[1]).first();
-  if(!doc)return bad("No pending KYC document was found.",404);
-  await env.DB.prepare("UPDATE editor_kyc_documents SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=?").bind(status,a.id,note||null,doc.id).run();
+  const doc=await env.DB.prepare("SELECT id,status FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(kycReview[1]).first();
+  if(!doc||!['pending','in_review'].includes(doc.status))return bad("The latest KYC document is not awaiting review.",404);
+  const updated=await env.DB.prepare("UPDATE editor_kyc_documents SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),review_note=? WHERE id=? AND status IN ('pending','in_review')").bind(status,a.id,note||null,doc.id).run();if(!updated.meta?.changes)return bad("This KYC document was already reviewed. Refresh the queue.",409,"kyc_review_conflict");
   await log(env,a.id,"editor_kyc_reviewed","editor_kyc",doc.id,{editor_id:kycReview[1],status,note});return out({ok:true,status});
  }
  if(m==="GET"&&p==="/v1/admin/editors/verified"){
-  await user(req,env,["admin","staff"]);
-  const r=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.display_name,e.country,e.city,e.languages_json,e.specializations_json FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.role='editor' AND u.account_status='active' AND e.verification_status='verified' AND EXISTS(SELECT 1 FROM editor_kyc_documents k WHERE k.editor_id=u.id AND k.status='verified') ORDER BY e.display_name LIMIT 300").all();
+  const a=await user(req,env,["admin"]);
+  const r=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.display_name,e.country,e.city,e.languages_json,e.specializations_json FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.role='editor' AND u.account_status='active' AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.display_name LIMIT 300").bind(a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/editors/pending"){
-  await user(req,env,["admin","staff"]);
-  const r=await env.DB.prepare("SELECT u.id,u.email,e.public_editor_code,e.display_name,e.legal_name,e.country,e.country_code,e.state,e.district,e.city,e.village,e.postal_code,e.address_line,e.specializations_json,e.software_json,e.portfolio_url,e.verification_status,e.created_at,COALESCE((SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC LIMIT 1),'not_submitted') AS kyc_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE e.verification_status IN ('pending','in_review') ORDER BY e.created_at ASC LIMIT 100").all();
+  const a=await user(req,env,["admin"]);
+  const r=await env.DB.prepare("SELECT u.id,u.email,e.public_editor_code,e.display_name,e.legal_name,e.country,e.country_code,e.state,e.district,e.city,e.village,e.postal_code,e.address_line,e.specializations_json,e.software_json,e.portfolio_url,e.verification_status,e.created_at,COALESCE((SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1),'not_submitted') AS kyc_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE e.verification_status IN ('pending','in_review') AND (?='super_admin' OR e.department_id IN (SELECT da.department_id FROM global_admin_department_access da JOIN global_departments gd ON gd.id=da.department_id AND gd.status='active' WHERE da.source_admin_id=?)) ORDER BY e.created_at ASC LIMIT 100").bind(a.source_role||"",a.source_admin_id||"").all();
   return out({ok:true,editors:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/offers/ready"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const r=await env.DB.prepare("SELECT o.id,o.project_id,o.editor_id,o.proposed_fee_minor,o.fee_currency,o.delivery_days,o.deposit_amount_minor,o.deposit_currency,o.status,p.public_project_code,p.title,e.public_editor_code,e.display_name FROM project_offers o JOIN projects p ON p.id=o.project_id JOIN editor_profiles e ON e.user_id=o.editor_id WHERE o.status='ready_for_assignment' ORDER BY o.created_at ASC LIMIT 100").all();
   return out({ok:true,offers:r.results||[]});
  }
  if(m==="GET"&&p==="/v1/admin/overview"){
-  await user(req,env,["admin","staff"]);
+  await user(req,env,["admin"]);
   const q=await env.DB.batch([env.DB.prepare("SELECT COUNT(*) n FROM projects WHERE status IN ('submitted','under_review','matching')"),env.DB.prepare("SELECT COUNT(*) n FROM users WHERE role='editor' AND account_status='pending'"),env.DB.prepare("SELECT COUNT(*) n FROM assignments WHERE status IN ('active','submitted','quality_check','revision')"),env.DB.prepare("SELECT COUNT(*) n FROM project_disputes WHERE status IN ('open','under_review')")]);
   return out({ok:true,metrics:{projects_to_review:q[0].results[0].n,editors_pending:q[1].results[0].n,active_assignments:q[2].results[0].n,open_disputes:q[3].results[0].n}});
  }
  const ev=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/verify$/);
  if(m==="POST"&&ev){
-  const a=await user(req,env,["admin"]),b=await req.json();if(!["verified","rejected","in_review"].includes(b.status))return bad("Invalid verification status.");if(b.status==="verified"){const k=await env.DB.prepare("SELECT id FROM editor_kyc_documents WHERE editor_id=? AND status='verified' ORDER BY reviewed_at DESC LIMIT 1").bind(ev[1]).first();if(!k)return bad("Editor KYC must be verified before profile approval.",409,"kyc_required");}
-  await env.DB.prepare("UPDATE editor_profiles SET verification_status=? WHERE user_id=?").bind(b.status,ev[1]).run();
-  if(b.status==="verified")await env.DB.prepare("UPDATE users SET account_status='pending' WHERE id=? AND role='editor'").bind(ev[1]).run();
-  if(b.status==="rejected")await env.DB.prepare("UPDATE users SET account_status='suspended' WHERE id=? AND role='editor'").bind(ev[1]).run();
+  const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,ev[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const b=await req.json();if(!["verified","rejected","in_review"].includes(b.status))return bad("Invalid verification status.");if(b.status==="verified"){const k=await env.DB.prepare("SELECT id,status FROM editor_kyc_documents WHERE editor_id=? ORDER BY created_at DESC,id DESC LIMIT 1").bind(ev[1]).first();if(!k||k.status!=="verified")return bad("The latest Editor KYC document must be verified before profile approval.",409,"kyc_required");}
+  const reviewBatch=await env.DB.batch([env.DB.prepare("UPDATE editor_profiles SET verification_status=? WHERE user_id=? AND verification_status IN ('pending','in_review') AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='editor')").bind(b.status,ev[1],ev[1]),env.DB.prepare("UPDATE users SET account_status=CASE WHEN ?='verified' THEN 'pending' WHEN ?='rejected' THEN 'suspended' ELSE account_status END WHERE id=? AND role='editor' AND changes()=1").bind(b.status,b.status,ev[1]),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND changes()=1 AND ? IN ('verified','rejected')").bind(ev[1],b.status)]);
+  if(!reviewBatch[0].meta?.changes)return bad("Editor profile is not pending review or has already changed. Refresh the queue.",409,"editor_review_conflict");
   await log(env,a.id,"editor_verification_updated","editor",ev[1],{status:b.status});return out({ok:true,status:b.status});
  }
  const cred=p.match(/^\/v1\/admin\/editors\/([\w-]+)\/credentials$/);
  if(m==="POST"&&cred){
- const a=await user(req,env,["admin"]),ed=await env.DB.prepare("SELECT u.id,e.public_editor_code,e.verification_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor'").bind(cred[1]).first();if(!ed||ed.verification_status!=="verified")return bad("Verify editor before issuing credentials.",409);
+ const a=await user(req,env,["admin"]);if(!await globalEditorDepartmentAllowed(env,a,cred[1]))return bad("This Editor belongs to a department outside your access.",403,"department_scope_denied");const ed=await env.DB.prepare("SELECT u.id,u.account_status,e.public_editor_code,e.verification_status FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor' AND u.account_status IN ('pending','active') AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified'").bind(cred[1]).first();if(!ed||ed.verification_status!=="verified")return bad("Verify editor before issuing credentials.",409);
  const username=ed.public_editor_code.toUpperCase(),raw=crypto.getRandomValues(new Uint8Array(24)),temporaryPassword=btoa(String.fromCharCode(...raw)).replace(/\\+/g,"R").replace(/\//g,"S").replace(/=+$/,"")+"d8!",salt=crypto.getRandomValues(new Uint8Array(16)),km=await crypto.subtle.importKey("raw",new TextEncoder().encode(temporaryPassword),"PBKDF2",false,["deriveBits"]),bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:310000},km,256),salt64=btoa(String.fromCharCode(...salt)),hash=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,"0")).join("");
- await env.DB.batch([env.DB.prepare("INSERT INTO editor_credentials(user_id,username,password_salt,password_hash,must_change_password,created_by) VALUES(?,?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,password_salt=excluded.password_salt,password_hash=excluded.password_hash,must_change_password=1,failed_attempts=0,locked_until=NULL,created_by=excluded.created_by,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(ed.id,username,salt64,hash,a.id),env.DB.prepare("UPDATE users SET account_status='active' WHERE id=?").bind(ed.id),env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=?").bind(ed.id)]);
+ const credentialBatch=await env.DB.batch([
+  env.DB.prepare("INSERT INTO editor_credentials(user_id,username,password_salt,password_hash,must_change_password,created_by) SELECT ?,?,?,?,1,? WHERE EXISTS(SELECT 1 FROM users u JOIN editor_profiles e ON e.user_id=u.id WHERE u.id=? AND u.role='editor' AND u.account_status IN ('pending','active') AND e.verification_status='verified' AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=u.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified') ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,password_salt=excluded.password_salt,password_hash=excluded.password_hash,must_change_password=1,failed_attempts=0,locked_until=NULL,created_by=excluded.created_by,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(ed.id,username,salt64,hash,a.id,ed.id),
+  env.DB.prepare("UPDATE users SET account_status='active' WHERE id=? AND role='editor' AND account_status IN ('pending','active') AND EXISTS(SELECT 1 FROM editor_profiles e WHERE e.user_id=users.id AND e.verification_status='verified') AND (SELECT k.status FROM editor_kyc_documents k WHERE k.editor_id=users.id ORDER BY k.created_at DESC,k.id DESC LIMIT 1)='verified' AND changes()=1").bind(ed.id),
+  env.DB.prepare("DELETE FROM editor_sessions WHERE user_id=? AND changes()=1").bind(ed.id)
+ ]);
+ if(!credentialBatch[0].meta?.changes)return bad("Editor eligibility changed before credentials could be issued. Refresh and retry.",409,"editor_credentials_conflict");
  await log(env,a.id,"editor_credentials_issued","editor",ed.id,{username,must_change_password:true});return out({ok:true,username,temporary_password:temporaryPassword,must_change_password:true,one_time_display:true},201);
  }
  const of=p.match(/^\/v1\/admin\/projects\/([\w-]+)\/offers$/);
@@ -1829,11 +2139,13 @@ async function handle(req,env){
   if(env.ENVIRONMENT!=="staging"||!env.RAZORPAY_KEY_ID||!env.RAZORPAY_KEY_SECRET||!env.RAZORPAY_KEY_ID.startsWith("rzp_test_"))return bad("Client refund processing is restricted to Razorpay Test Mode on Staging.",503);
   const refund=await env.DB.prepare("SELECT r.*,p.provider_payment_id,p.amount_minor AS payment_amount_minor,p.currency AS payment_currency,p.status AS payment_status,p.provider,p.payment_type FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(clientRefundProcess[1]).first();
   if(!refund)return bad("Client refund request not found.",404);
-  if(!["approved","unknown"].includes(refund.status))return bad("Only approved or safely retryable unknown refunds can be processed.",409);
+  const staleProcessingCutoff=new Date(Date.now()-10*60*1000).toISOString();
+  const staleProcessing=refund.status==="processing"&&refund.updated_at&&refund.updated_at<=staleProcessingCutoff;
+  if(!["approved","unknown"].includes(refund.status)&&!staleProcessing)return bad("Only approved, unknown, or processing refunds stale for at least 10 minutes can be safely retried.",409);
   if(refund.provider!=="razorpay"||!refund.provider_payment_id||!["client_advance","client_balance"].includes(refund.payment_type))return bad("Original Razorpay client payment is not eligible.",409);
   if(!["succeeded","partially_refunded"].includes(refund.payment_status))return bad("Original payment is not in a refundable captured state.",409);
   const idempotencyKey=("csa_refund_"+refund.id).replace(/[^A-Za-z0-9_-]/g,"").slice(0,36);
-  const lock=await env.DB.prepare("UPDATE client_refund_requests SET status='processing',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('approved','unknown')").bind(refund.id).run();
+  const lock=await env.DB.prepare("UPDATE client_refund_requests SET status='processing',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND (status IN ('approved','unknown') OR (status='processing' AND updated_at<=?)) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.payment_id=client_refund_requests.payment_id AND other.id<>client_refund_requests.id AND other.status='processing') AND amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>client_refund_requests.id),0) FROM payments p WHERE p.id=client_refund_requests.payment_id) AND NOT EXISTS(SELECT 1 FROM editor_payouts ep JOIN project_offers eo ON eo.id=ep.offer_id WHERE eo.project_id=(SELECT project_id FROM payments WHERE id=client_refund_requests.payment_id) AND ep.status='paid')").bind(refund.id,staleProcessingCutoff).run();
   if(!lock.meta?.changes)return bad("Refund is already processing or its status changed. Refresh the queue.",409);
   const auth="Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET);
   let providerPayment,verify;
@@ -1844,7 +2156,7 @@ async function handle(req,env){
    await env.DB.prepare("UPDATE client_refund_requests SET status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='processing'").bind(JSON.stringify({stage:"payment_verification",error:txt(String(e),1000)}),refund.id).run();
    return bad("Payment verification was interrupted. No refund was sent.",502);
   }
-  if(!verify.ok||providerPayment.id!==refund.provider_payment_id||providerPayment.status!=="captured"||Number(providerPayment.amount)!==Number(refund.payment_amount_minor)||String(providerPayment.currency||"").toUpperCase()!==String(refund.payment_currency||"").toUpperCase()){
+  if(!verify.ok||providerPayment.id!==refund.provider_payment_id||!["captured","partially_refunded"].includes(providerPayment.status)||Number(providerPayment.amount)!==Number(refund.payment_amount_minor)||String(providerPayment.currency||"").toUpperCase()!==String(refund.payment_currency||"").toUpperCase()){
    await env.DB.prepare("UPDATE client_refund_requests SET status='approved',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='processing'").bind(JSON.stringify({stage:"payment_verification",http_status:verify.status,response:providerPayment}).slice(0,3000),refund.id).run();
    return bad("Razorpay could not verify captured payment, amount and currency. No refund was sent.",409);
   }
@@ -1864,17 +2176,30 @@ async function handle(req,env){
    return bad(uncertain?"Razorpay reports an uncertain or in-progress request. Reconcile before retrying.":"Razorpay rejected the refund request; review the provider response.",502,"refund_provider_response");
   }
   if(payload.payment_id!==refund.provider_payment_id||Number(payload.amount)!==Number(refund.amount_minor)||String(payload.currency||"").toUpperCase()!==String(refund.currency||"").toUpperCase()){
-   await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,JSON.stringify({reason:"Provider response mismatch",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refund.id).run();
+   await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(payload.id,JSON.stringify({reason:"Provider response mismatch",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refund.id,payload.id,payload.id).run();
    await log(env,a.id,"client_refund_unknown","client_refund",refund.id,{provider_refund_id:payload.id});
    return bad("Razorpay response mismatch. Refund status is unknown and needs reconciliation.",502,"refund_response_mismatch");
   }
   const next=payload.status==="processed"?"processed":payload.status==="failed"?"failed":"processing";
-  await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status=?,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('processed','failed','rejected','cancelled')").bind(payload.id,next,JSON.stringify(payload).slice(0,3000),next,refund.id).run();
-  const finalRefund=await env.DB.prepare("SELECT status FROM client_refund_requests WHERE id=?").bind(refund.id).first();
-  const finalStatus=finalRefund?.status||next;
+  await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status=?,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('processed','failed','rejected','cancelled') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(payload.id,next,JSON.stringify(payload).slice(0,3000),next,refund.id,payload.id,payload.id,payload.id).run();
+  const finalRefund=await env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refund.id,refund.payment_id).first();
+  if(!finalRefund||finalRefund.provider_refund_id!==payload.id||Number(finalRefund.amount_minor)!==Number(refund.amount_minor)||String(finalRefund.currency||"").toUpperCase()!==String(refund.currency||"").toUpperCase()){
+   await log(env,a.id,"client_refund_persistence_conflict","client_refund",refund.id,{payment_id:refund.payment_id,received_provider_refund_id:payload.id,persisted_provider_refund_id:finalRefund?.provider_refund_id||null});
+   return bad("Razorpay accepted the refund but CSA could not verify the exact persisted refund identity, amount and currency. Finance reconciliation is required.",409,"client_refund_persistence_conflict");
+  }
+  const finalStatus=finalRefund.status;
   if(finalStatus==="processed"){
-   const totals=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(refund.payment_id).first();
-   await env.DB.prepare("UPDATE payments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(Number(totals?.total||0)>=Number(refund.payment_amount_minor)?"refunded":"partially_refunded",refund.payment_id).run();
+   const paymentUpdate=await env.DB.prepare("UPDATE payments SET status=CASE WHEN (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')>=amount_minor THEN 'refunded' ELSE 'partially_refunded' END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded') AND (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')<=amount_minor").bind(refund.payment_id,refund.payment_id,refund.payment_id).run();
+   const savedPayment=await env.DB.prepare("SELECT status,amount_minor,(SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=payments.id AND status='processed') AS processed_total_minor FROM payments WHERE id=?").bind(refund.payment_id).first();
+   const processedTotal=Number(savedPayment?.processed_total_minor||0);
+   if(processedTotal>Number(savedPayment?.amount_minor||refund.payment_amount_minor)){
+    await log(env,a.id,"client_refund_over_refund_webhook","client_refund",refund.id,{payment_id:refund.payment_id,provider_refund_id:payload.id,processed_refund_total_minor:processedTotal,payment_amount_minor:savedPayment?.amount_minor??refund.payment_amount_minor});
+    return bad("Processed provider refunds exceed the original payment amount. Finance reconciliation is required.",409,"client_refund_over_refunded");
+   }
+   if(!paymentUpdate?.meta?.changes||!savedPayment||!["partially_refunded","refunded"].includes(savedPayment.status)){
+    await log(env,a.id,"client_refund_payment_conflict","client_refund",refund.id,{persisted_status:savedPayment?.status||null,processed_refund_total_minor:processedTotal});
+    return bad("Client refund was processed but payment status needs Finance reconciliation.",409,"client_refund_payment_conflict");
+   }
   }
   await log(env,a.id,"client_refund_"+finalStatus,"client_refund",refund.id,{payment_id:refund.payment_id,provider_refund_id:payload.id,amount_minor:refund.amount_minor,currency:refund.currency});
   return out({ok:true,refund_id:refund.id,provider_refund_id:payload.id,status:finalStatus,amount_minor:refund.amount_minor,currency:refund.currency});
@@ -1915,8 +2240,11 @@ async function handle(req,env){
   const offerId=String(body.offer_id||"").trim();
   if(!/^[A-Za-z0-9_-]{4,100}$/.test(offerId))return bad("A valid accepted offer_id is required.",400,"invalid_offer_id");
   const existing=await env.DB.prepare("SELECT * FROM editor_payouts WHERE offer_id=?").bind(offerId).first();
-  if(existing)return out({ok:true,payout:existing,created:false,idempotent:true});
-  const eligible=await env.DB.prepare("SELECT o.id AS offer_id,o.project_id,o.editor_id,o.proposed_fee_minor AS amount_minor,o.fee_currency AS currency FROM project_offers o JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id WHERE o.id=? AND o.status='accepted' AND o.proposed_fee_minor>0 AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.assignment_id=x.id AND s.qc_status='approved') LIMIT 1").bind(offerId).first();
+  const eligible=await env.DB.prepare("SELECT o.id AS offer_id,o.project_id,o.editor_id,o.proposed_fee_minor AS amount_minor,o.fee_currency AS currency FROM project_offers o JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id AND x.status='completed' JOIN projects p ON p.id=o.project_id AND p.status='completed' WHERE o.id=? AND o.status='accepted' AND o.proposed_fee_minor>0 AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.assignment_id=x.id AND s.qc_status='approved') LIMIT 1").bind(offerId).first();
+  if(existing){
+   if(!eligible||existing.project_id!==eligible.project_id||existing.editor_id!==eligible.editor_id||Number(existing.amount_minor)!==Number(eligible.amount_minor)||existing.currency!==eligible.currency)return bad("Existing payout does not match the currently accepted offer, assigned editor, approved work and fee. Finance reconciliation is required.",409,"payout_integrity_mismatch");
+   return out({ok:true,payout:existing,created:false,idempotent:true});
+  }
   if(!eligible)return bad("Payout can be created only for an accepted offer with QC-approved work and a positive fee.",409,"not_payout_eligible");
   const id=uid("payout");
   await env.DB.prepare("INSERT INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by) VALUES(?,?,?,?,?,?,'pending_approval',?)").bind(id,eligible.offer_id,eligible.project_id,eligible.editor_id,eligible.amount_minor,eligible.currency,a.id).run();
@@ -1932,22 +2260,21 @@ async function handle(req,env){
   let body={};try{body=await req.json();}catch{return bad("A valid JSON body is required.",400,"invalid_json");}
   const current=await env.DB.prepare("SELECT * FROM editor_payouts WHERE id=?").bind(payoutId).first();
   if(!current)return bad("Payout record not found.",404,"payout_not_found");
+  const integrity=await env.DB.prepare("SELECT o.id AS offer_id,o.project_id,o.editor_id,o.proposed_fee_minor AS amount_minor,o.fee_currency AS currency FROM project_offers o JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id AND x.status='completed' JOIN projects p ON p.id=o.project_id AND p.status='completed' WHERE o.id=? AND o.status='accepted' AND o.project_id=? AND o.editor_id=? AND o.proposed_fee_minor=? AND o.fee_currency=? AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.assignment_id=x.id AND s.qc_status='approved') LIMIT 1").bind(current.offer_id,current.project_id,current.editor_id,current.amount_minor,current.currency).first();
+  if(!integrity)return bad("Payout no longer matches its accepted offer, assigned editor, approved work and project records. Finance reconciliation is required before changing its status.",409,"payout_integrity_mismatch");
   if(action==="approve"){
    if(current.status==="approved"||current.status==="paid")return out({ok:true,payout:current,idempotent:true});
    if(current.status!=="pending_approval")return bad("Only pending payouts can be approved.",409,"invalid_payout_state");
-   await env.DB.prepare("UPDATE editor_payouts SET status='approved',approved_by=?,approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),note=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending_approval'").bind(a.id,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   const changed=await env.DB.prepare("UPDATE editor_payouts SET status='approved',approved_by=?,approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),note=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending_approval'").bind(a.id,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   if(Number(changed.meta?.changes||0)!==1)return bad("Payout status changed during approval. Refresh the Finance queue before retrying.",409,"payout_state_conflict");
    await log(env,a.id,"editor_payout_approved","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency});
    await notifyInApp(env,current.editor_id,"editor_payout_approved","Payout approved","Your payout has been approved and is awaiting payment confirmation.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency});
   }else{
-   const reference=String(body.payment_reference||"").trim();
-   if(reference.length<3||reference.length>120)return bad("Enter the actual bank/UPI transfer reference (3–120 characters).",400,"payment_reference_required");
-   if(current.status==="paid")return out({ok:true,payout:current,idempotent:true});
-   if(current.status!=="approved")return bad("Only Finance-approved payouts can be marked paid.",409,"payout_not_approved");
-   await env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=COALESCE(?,note),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved'").bind(a.id,reference,body.note?String(body.note).slice(0,500):null,payoutId).run();
-   await log(env,a.id,"editor_payout_marked_paid","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
-   await notifyInApp(env,current.editor_id,"editor_payout_paid","Payout marked paid","Finance has recorded your payout as paid.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
+   return bad("This legacy mark-paid route is disabled because it does not create and verify the matching payment ledger record. Use the verified Finance payout settlement action instead.",409,"legacy_payout_settlement_disabled");
   }
   const updated=await env.DB.prepare("SELECT * FROM editor_payouts WHERE id=?").bind(payoutId).first();
+  const expectedStatus=action==="approve"?"approved":"paid";
+  if(!updated||updated.status!==expectedStatus)return bad("Payout transition could not be verified from the persisted record. Refresh the Finance queue and reconcile before retrying.",409,"payout_state_conflict");
   return out({ok:true,payout:updated,transfer_initiated:false,note:"This records Finance approval/payment confirmation only. It does not initiate a bank or Razorpay transfer."});
  }
  if(m==="GET"&&p==="/v1/admin/finance/refund-dashboard"){
@@ -1971,13 +2298,29 @@ async function handle(req,env){
    env.DB.prepare("SELECT status,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor,currency FROM editor_payouts GROUP BY status,currency ORDER BY status"),
    env.DB.prepare("SELECT status,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor,currency FROM payments GROUP BY status,currency ORDER BY status"),
    env.DB.prepare("SELECT COUNT(*) AS events FROM payment_webhook_events"),
-   env.DB.prepare("SELECT id,payment_id,client_id,project_id,amount_minor,currency,reason,status,provider_refund_id,created_at,updated_at FROM client_refund_requests WHERE status IN ('requested','under_review','approved','processing','unknown','failed') ORDER BY created_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT id,payment_id,client_id,project_id,amount_minor,currency,reason,status,provider_refund_id,created_at,updated_at,CASE WHEN status='processing' AND updated_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 minutes') THEN 1 ELSE 0 END AS stale_processing FROM client_refund_requests WHERE status IN ('requested','under_review','approved','processing','unknown','failed') ORDER BY created_at DESC LIMIT 100"),
    env.DB.prepare("SELECT id,payment_id,editor_id,project_id,amount_minor,currency,status,provider_refund_id,created_at,updated_at FROM editor_deposit_refunds WHERE status IN ('requesting','unknown','failed','pending') ORDER BY created_at DESC LIMIT 100"),
-   env.DB.prepare("SELECT id,offer_id,project_id,editor_id,amount_minor,currency,status,payment_reference,created_at,updated_at FROM editor_payouts WHERE status IN ('pending_approval','approved') ORDER BY created_at DESC LIMIT 100")
+   env.DB.prepare("SELECT id,offer_id,project_id,editor_id,amount_minor,currency,status,payment_reference,created_at,updated_at FROM editor_payouts WHERE status IN ('pending_approval','approved') ORDER BY created_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT r.id,r.payment_id,r.client_id,r.project_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,r.updated_at,p.user_id AS payment_client_id,p.project_id AS payment_project_id,p.amount_minor AS payment_amount_minor,p.currency AS payment_currency FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id WHERE r.status='processed' AND (r.provider_refund_id IS NULL OR TRIM(r.provider_refund_id)='' OR r.client_id!=p.user_id OR r.project_id!=p.project_id OR r.currency!=p.currency OR r.amount_minor<=0 OR r.amount_minor>p.amount_minor) ORDER BY r.updated_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT provider_refund_id,COUNT(*) AS records,GROUP_CONCAT(id) AS refund_request_ids,MIN(payment_id) AS first_payment_id,MAX(payment_id) AS last_payment_id FROM client_refund_requests WHERE provider_refund_id IS NOT NULL AND TRIM(provider_refund_id)!='' GROUP BY provider_refund_id HAVING COUNT(*)>1 ORDER BY records DESC LIMIT 100"),
+   env.DB.prepare("SELECT p.id AS payment_id,p.user_id,p.amount_minor,p.currency,p.status AS payment_status,COALESCE(SUM(CASE WHEN r.status='processed' THEN r.amount_minor ELSE 0 END),0) AS processed_refund_minor,CASE WHEN COALESCE(SUM(CASE WHEN r.status='processed' THEN r.amount_minor ELSE 0 END),0)>=p.amount_minor THEN 'refunded' WHEN COALESCE(SUM(CASE WHEN r.status='processed' THEN r.amount_minor ELSE 0 END),0)>0 THEN 'partially_refunded' ELSE 'succeeded' END AS expected_payment_status FROM payments p LEFT JOIN client_refund_requests r ON r.payment_id=p.id WHERE p.payment_type IN ('client_advance','client_balance') GROUP BY p.id HAVING payment_status!=expected_payment_status ORDER BY p.updated_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT p.id AS payment_id,p.user_id,p.project_id,p.offer_id,p.amount_minor AS payment_amount_minor,p.currency AS payment_currency,p.status AS payment_status,r.id AS refund_id,r.editor_id,r.project_id AS refund_project_id,r.amount_minor AS refund_amount_minor,r.currency AS refund_currency,r.status AS refund_status,r.provider_refund_id,SUM(CASE WHEN d.entry_type='deposit_refunded' THEN 1 ELSE 0 END) AS refund_ledger_rows,COALESCE(SUM(CASE WHEN d.entry_type='deposit_refunded' THEN d.amount_minor ELSE 0 END),0) AS refund_ledger_amount_minor,SUM(CASE WHEN d.entry_type='deposit_released' THEN 1 ELSE 0 END) AS release_ledger_rows FROM payments p JOIN editor_deposit_refunds r ON r.payment_id=p.id LEFT JOIN deposit_ledger d ON d.payment_id=p.id AND d.entry_type IN ('deposit_refunded','deposit_released') WHERE p.payment_type='editor_security_deposit' AND (r.status='processed' OR p.status='refunded' OR d.id IS NOT NULL) GROUP BY p.id,r.id HAVING r.editor_id!=p.user_id OR r.project_id!=p.project_id OR r.amount_minor!=p.amount_minor OR r.currency!=p.currency OR r.status='processed' AND (p.status!='refunded' OR refund_ledger_rows!=1 OR refund_ledger_amount_minor!=p.amount_minor OR release_ledger_rows!=0) OR refund_ledger_rows>1 OR refund_ledger_rows>0 AND release_ledger_rows>0 ORDER BY r.updated_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT payment_id,COUNT(*) AS ledger_rows,COUNT(DISTINCT entry_type) AS entry_types,GROUP_CONCAT(entry_type) AS entry_type_list,COALESCE(SUM(CASE WHEN entry_type='deposit_received' THEN amount_minor ELSE 0 END),0) AS received_minor,COALESCE(SUM(CASE WHEN entry_type='deposit_locked' THEN amount_minor ELSE 0 END),0) AS locked_minor,COALESCE(SUM(CASE WHEN entry_type='deposit_refunded' THEN amount_minor ELSE 0 END),0) AS refunded_minor FROM deposit_ledger WHERE payment_id IS NOT NULL GROUP BY payment_id HAVING SUM(CASE WHEN entry_type='deposit_refunded' THEN 1 ELSE 0 END)>1 OR SUM(CASE WHEN entry_type='deposit_received' THEN 1 ELSE 0 END)>1 OR SUM(CASE WHEN entry_type='deposit_locked' THEN 1 ELSE 0 END)>1 ORDER BY ledger_rows DESC LIMIT 100"),
+   env.DB.prepare("SELECT r.id,r.payment_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,p.amount_minor AS payment_amount_minor,COALESCE(SUM(CASE WHEN x.status='processed' THEN x.amount_minor ELSE 0 END),0) AS processed_total_minor FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id JOIN client_refund_requests x ON x.payment_id=p.id WHERE r.status='processed' GROUP BY r.id HAVING processed_total_minor>p.amount_minor ORDER BY r.updated_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT r.id AS refund_id,r.payment_id,r.provider_refund_id,e.event_id,e.event_type,e.payment_id AS event_payment_id,json_extract(e.payload_json,'$.refund_id') AS event_refund_id FROM client_refund_requests r JOIN payment_webhook_events e ON json_extract(e.payload_json,'$.refund_id')=r.provider_refund_id WHERE r.provider_refund_id IS NOT NULL AND e.event_type LIKE 'refund.%' AND e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT r.id AS refund_id,r.payment_id,r.provider_refund_id,e.event_id,e.event_type,e.payment_id AS event_payment_id,json_extract(e.payload_json,'$.refund_id') AS event_refund_id FROM editor_deposit_refunds r JOIN payment_webhook_events e ON json_extract(e.payload_json,'$.refund_id')=r.provider_refund_id WHERE r.provider_refund_id IS NOT NULL AND e.event_type LIKE 'refund.%' AND e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT e.event_id,e.event_type,e.payment_id,e.processed_at AS created_at,json_extract(e.payload_json,'$.refund_id') AS provider_refund_id,p.payment_type FROM payment_webhook_events e LEFT JOIN payments p ON p.id=e.payment_id WHERE e.event_type LIKE 'refund.%' AND json_extract(e.payload_json,'$.refund_id') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM client_refund_requests c WHERE c.provider_refund_id=json_extract(e.payload_json,'$.refund_id')) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds d WHERE d.provider_refund_id=json_extract(e.payload_json,'$.refund_id')) ORDER BY e.processed_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT c.provider_refund_id,COUNT(DISTINCT c.id) AS client_refund_records,COUNT(DISTINCT d.id) AS editor_refund_records,GROUP_CONCAT(DISTINCT c.id) AS client_refund_ids,GROUP_CONCAT(DISTINCT d.id) AS editor_refund_ids FROM client_refund_requests c JOIN editor_deposit_refunds d ON d.provider_refund_id=c.provider_refund_id WHERE c.provider_refund_id IS NOT NULL GROUP BY c.provider_refund_id ORDER BY c.provider_refund_id LIMIT 100"),
+   env.DB.prepare("SELECT json_extract(e.payload_json,'$.refund_id') AS provider_refund_id,COUNT(*) AS webhook_events,COUNT(DISTINCT e.payment_id) AS payment_records,GROUP_CONCAT(DISTINCT e.payment_id) AS payment_ids,GROUP_CONCAT(DISTINCT e.event_type) AS event_types FROM payment_webhook_events e WHERE e.event_type LIKE 'refund.%' AND json_extract(e.payload_json,'$.refund_id') IS NOT NULL GROUP BY json_extract(e.payload_json,'$.refund_id') HAVING COUNT(DISTINCT e.payment_id)>1 ORDER BY webhook_events DESC LIMIT 100"),
+   env.DB.prepare("SELECT ep.id AS payout_id,ep.offer_id,ep.project_id,ep.editor_id,ep.amount_minor,ep.currency,ep.status,ep.payment_reference,ep.paid_at,ep.paid_by,COUNT(pay.id) AS matching_payment_rows,MAX(pay.id) AS payment_id,MAX(pay.amount_minor) AS payment_amount_minor,MAX(pay.currency) AS payment_currency,MAX(pay.user_id) AS payment_editor_id,MAX(pay.project_id) AS payment_project_id,MAX(pay.status) AS payment_status FROM editor_payouts ep LEFT JOIN payments pay ON pay.offer_id=ep.offer_id AND pay.payment_type='editor_payout' AND pay.provider_payment_id=ep.payment_reference WHERE ep.status='paid' GROUP BY ep.id HAVING ep.payment_reference IS NULL OR ep.payment_reference='' OR COUNT(pay.id)!=1 OR MAX(pay.status)!='succeeded' OR MAX(pay.amount_minor)!=ep.amount_minor OR MAX(pay.currency)!=ep.currency OR MAX(pay.user_id)!=ep.editor_id OR MAX(pay.project_id)!=ep.project_id ORDER BY ep.paid_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT ep.id,ep.offer_id,ep.status,ep.approved_by,ep.approved_at,ep.paid_by,ep.paid_at,ep.payment_reference FROM editor_payouts ep WHERE (ep.status IN ('approved','paid') AND (ep.approved_by IS NULL OR ep.approved_at IS NULL)) OR (ep.status='paid' AND (ep.paid_by IS NULL OR ep.paid_at IS NULL OR ep.payment_reference IS NULL OR TRIM(ep.payment_reference)='')) OR (ep.status!='paid' AND (ep.paid_by IS NOT NULL OR ep.paid_at IS NOT NULL OR ep.payment_reference IS NOT NULL)) ORDER BY ep.updated_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT offer_id,COUNT(*) AS payout_payment_rows,COUNT(DISTINCT provider_payment_id) AS distinct_payment_references,GROUP_CONCAT(id) AS payment_ids,GROUP_CONCAT(provider_payment_id) AS payment_references FROM payments WHERE payment_type='editor_payout' GROUP BY offer_id HAVING COUNT(*)>1 OR COUNT(DISTINCT provider_payment_id)>1 ORDER BY payout_payment_rows DESC LIMIT 100"),
+   env.DB.prepare("SELECT LOWER(TRIM(payment_reference)) AS normalized_reference,COUNT(*) AS payout_records,COUNT(DISTINCT offer_id) AS offer_records,GROUP_CONCAT(id) AS payout_ids,GROUP_CONCAT(offer_id) AS offer_ids FROM editor_payouts WHERE status='paid' AND payment_reference IS NOT NULL AND TRIM(payment_reference)!='' GROUP BY LOWER(TRIM(payment_reference)) HAVING COUNT(*)>1 ORDER BY payout_records DESC LIMIT 100"),
+   env.DB.prepare("SELECT LOWER(TRIM(provider_payment_id)) AS normalized_reference,COUNT(*) AS payment_records,COUNT(DISTINCT payment_type) AS payment_types,GROUP_CONCAT(id) AS payment_ids,GROUP_CONCAT(payment_type) AS types,GROUP_CONCAT(offer_id) AS offer_ids FROM payments WHERE provider='manual_bank_transfer' AND provider_payment_id IS NOT NULL AND TRIM(provider_payment_id)!='' GROUP BY LOWER(TRIM(provider_payment_id)) HAVING COUNT(*)>1 ORDER BY payment_records DESC LIMIT 100")
   ]);
   const rows=results.map(x=>x.results||[]);
   await log(env,a.id,"finance_reconciliation_viewed","finance","reconciliation",{});
-  return out({ok:true,reconciliation:{client_refunds_by_status:rows[0],deposit_refunds_by_status:rows[1],editor_payouts_by_status:rows[2],payments_by_status:rows[3],webhook_event_count:Number(rows[4][0]?.events||0),client_refunds_needing_attention:rows[5],deposit_refunds_needing_attention:rows[6],editor_payouts_waiting:rows[7]},read_only:true,note:"This is a read-only reconciliation view. It does not retry refunds, initiate transfers, or alter payment records."});
+  return out({ok:true,reconciliation:{client_refunds_by_status:rows[0],deposit_refunds_by_status:rows[1],editor_payouts_by_status:rows[2],payments_by_status:rows[3],webhook_event_count:Number(rows[4][0]?.events||0),client_refunds_needing_attention:rows[5],deposit_refunds_needing_attention:rows[6],editor_payouts_waiting:rows[7],processed_client_refunds_with_integrity_issues:rows[8],duplicate_client_provider_refund_ids:rows[9],client_payment_refund_status_mismatches:rows[10],editor_deposit_refund_ledger_mismatches:rows[11],duplicate_deposit_ledger_entries:rows[12],client_over_refunded_payments:rows[13],client_refund_webhook_payment_mismatches:rows[14],editor_refund_webhook_payment_mismatches:rows[15],unmatched_refund_webhook_events:rows[16],cross_type_duplicate_provider_refund_ids:rows[17],refund_webhook_ids_reused_across_payments:rows[18],paid_editor_payout_payment_mismatches:rows[19],editor_payout_workflow_metadata_issues:rows[20],duplicate_editor_payout_payment_records:rows[21],duplicate_editor_payout_bank_references:rows[22],reused_manual_bank_transfer_references:rows[23]},read_only:true,note:"This is a read-only reconciliation view. It does not retry refunds, initiate transfers, or alter payment records."});
  }
 
  if(m==="GET"&&p==="/v1/admin/finance/editor-payouts"){
@@ -2005,11 +2348,13 @@ async function handle(req,env){
 async function cleanupExpiredMultipartUploads(env){
  const now=new Date().toISOString();
  const rows=await env.DB.prepare("SELECT id,r2_object_key,r2_upload_id FROM multipart_upload_sessions WHERE status='open' AND expires_at<=? ORDER BY expires_at LIMIT 100").bind(now).all();
- let aborted=0,failed=0;
+ let aborted=0,failed=0,deferred=0;
  for(const session of rows.results||[]){
   try{
-   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted' WHERE id=? AND status='open' AND expires_at<=?").bind(session.id,now).run();
-   if(Number(claimed.meta?.changes||0)!==1)continue;
+   // Expired leases are stale; live leases mean a part request may still be writing to R2.
+   await clearExpiredMultipartPartLocks(env,session.id,now);
+   const claimed=await env.DB.prepare("UPDATE multipart_upload_sessions SET status='aborted',active_parts=0 WHERE id=? AND status='open' AND expires_at<=? AND active_parts=0 AND NOT EXISTS(SELECT 1 FROM multipart_upload_part_locks WHERE session_id=?)").bind(session.id,now,session.id).run();
+   if(Number(claimed.meta?.changes||0)!==1){deferred++;continue;}
    try{
     await env.MEDIA.resumeMultipartUpload(session.r2_object_key,session.r2_upload_id).abort();
     aborted++;
@@ -2022,8 +2367,8 @@ async function cleanupExpiredMultipartUploads(env){
    console.warn(JSON.stringify({event:"multipart_cleanup_abort_failed",session_id:session.id,error:String(error?.message||error)}));
   }
  }
- console.log(JSON.stringify({event:"multipart_cleanup_completed",checked:(rows.results||[]).length,aborted,failed,at:now}));
- return {checked:(rows.results||[]).length,aborted,failed};
+ console.log(JSON.stringify({event:"multipart_cleanup_completed",checked:(rows.results||[]).length,aborted,deferred,failed,at:now}));
+ return {checked:(rows.results||[]).length,aborted,deferred,failed};
 }
 async function cleanupExpiredEditorSessions(env){
  const r=await env.DB.prepare("DELETE FROM editor_sessions WHERE expires_at<=?").bind(new Date().toISOString()).run();
@@ -2038,7 +2383,7 @@ export default {async scheduled(controller,env){
  const id=crypto.randomUUID(),started=new Date().toISOString();
  await env.DB.prepare("INSERT INTO multipart_cleanup_runs(id,started_at,status) VALUES(?,?,'running')").bind(id,started).run();
  try{
-  const result=await cleanupExpiredMultipartUploads(env);await cleanupExpiredEditorSessions(env);const finished=new Date().toISOString(),status=result.failed?"partial":"success";
+  const result=await cleanupExpiredMultipartUploads(env);await cleanupExpiredEditorSessions(env);const finished=new Date().toISOString(),status=result.failed||result.deferred?"partial":"success";
   await env.DB.prepare("UPDATE multipart_cleanup_runs SET finished_at=?,status=?,checked=?,aborted=?,failed=? WHERE id=?").bind(finished,status,result.checked,result.aborted,result.failed,id).run();
  }catch(error){
   const message=String(error?.message||"Cleanup failed").slice(0,500);
@@ -2047,7 +2392,7 @@ export default {async scheduled(controller,env){
  }
 },async fetch(req,env){
  // File uploads use PUT; include it in CORS so browser preflight succeeds for client and editor uploads.
- const origin=req.headers.get("Origin")||"",allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),ch={"vary":"Origin","access-control-allow-methods":"GET,POST,PUT,OPTIONS","access-control-allow-headers":"Authorization,Content-Type,X-File-Name,X-Submission-Notes,X-CSA-Video-Title,X-CSA-Video-Description,X-CSA-Video-Category,X-CSA-Video-Rights-Confirmed,X-CSA-Terms-Accepted,X-CSA-Terms-Version,X-CSA-KYC-Document-Type,X-CSA-KYC-Consent,X-CSA-KYC-Consent-Version","access-control-max-age":"86400"};
+ const origin=req.headers.get("Origin")||"",allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),ch={"x-robots-tag":"noindex, nofollow, noarchive","vary":"Origin","access-control-allow-methods":"GET,POST,PUT,PATCH,OPTIONS","access-control-allow-headers":"Authorization,Content-Type,X-File-Name,X-Submission-Notes,X-CSA-Video-Title,X-CSA-Video-Description,X-CSA-Video-Category,X-CSA-Video-Rights-Confirmed,X-CSA-Terms-Accepted,X-CSA-Terms-Version,X-CSA-KYC-Document-Type,X-CSA-KYC-Consent,X-CSA-KYC-Consent-Version","access-control-max-age":"86400"};
  if(allowed.includes(origin)||/^https:\/\/([a-z0-9-]+\.)?csa-global-staging\.pages\.dev$/i.test(origin))ch["access-control-allow-origin"]=origin;
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:ch});
  try{const r=await handle(req,env),h=new Headers(r.headers);Object.entries(ch).forEach(([k,v])=>h.set(k,v));return new Response(r.body,{status:r.status,headers:h});}
