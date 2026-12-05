@@ -170,3 +170,18 @@ test("Finance reconciliation detects duplicate provider refund IDs and payment s
   assert.ok(source.includes("HAVING payment_status!=expected_payment_status"));
   assert.ok(source.includes('read_only:true,note:"This is a read-only reconciliation view.'));
 });
+
+test("Finance reconciliation verifies editor deposit refund records against payment and refund ledger", () => {
+  assert.ok(source.includes("editor_deposit_refund_ledger_mismatches:rows[11]"));
+  assert.ok(source.includes("r.status='processed' AND (p.status!='refunded' OR COUNT(d.id)!=1"));
+  assert.ok(source.includes("r.editor_id!=p.user_id"));
+  assert.ok(source.includes("r.project_id!=p.project_id"));
+  assert.ok(source.includes("COUNT(d.id)>1"));
+});
+
+test("Finance reconciliation identifies duplicate deposit ledger entries and client over-refunds", () => {
+  assert.ok(source.includes("duplicate_deposit_ledger_entries:rows[12]"));
+  assert.ok(source.includes("SUM(CASE WHEN entry_type='deposit_refunded' THEN 1 ELSE 0 END)>1"));
+  assert.ok(source.includes("client_over_refunded_payments:rows[13]"));
+  assert.ok(source.includes("HAVING processed_total_minor>p.amount_minor"));
+});
