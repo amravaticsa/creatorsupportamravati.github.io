@@ -152,3 +152,21 @@ test("Finance reconciliation explicitly flags stale client refunds", () => {
   assert.ok(source.includes("AS stale_processing FROM client_refund_requests"));
   assert.ok(source.includes("updated_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 minutes')"));
 });
+
+test("Finance reconciliation detects processed client refunds with missing or mismatched source records", () => {
+  assert.ok(source.includes("processed_client_refunds_with_integrity_issues:rows[8]"));
+  assert.ok(source.includes("r.status='processed' AND (r.provider_refund_id IS NULL"));
+  assert.ok(source.includes("r.client_id!=p.user_id"));
+  assert.ok(source.includes("r.project_id!=p.project_id"));
+  assert.ok(source.includes("r.currency!=p.currency"));
+  assert.ok(source.includes("r.amount_minor>p.amount_minor"));
+});
+
+test("Finance reconciliation detects duplicate provider refund IDs and payment status drift", () => {
+  assert.ok(source.includes("duplicate_client_provider_refund_ids:rows[9]"));
+  assert.ok(source.includes("GROUP BY provider_refund_id HAVING COUNT(*)>1"));
+  assert.ok(source.includes("client_payment_refund_status_mismatches:rows[10]"));
+  assert.ok(source.includes("expected_payment_status"));
+  assert.ok(source.includes("HAVING payment_status!=expected_payment_status"));
+  assert.ok(source.includes('read_only:true,note:"This is a read-only reconciliation view.'));
+});
