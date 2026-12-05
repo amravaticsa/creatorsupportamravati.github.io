@@ -30,6 +30,8 @@ test("Finance payout approval and paid confirmation use compare-and-set guards",
   assert.ok(source.includes("WHERE id=? AND status='pending_approval'"));
   assert.ok(source.includes("WHERE id=? AND status='approved'"));
   assert.ok(source.includes("payout_state_conflict"));
+  assert.ok(source.includes('const expectedStatus=action==="approve"?"approved":"paid"'));
+  assert.ok(source.includes("updated.status!==expectedStatus"));
 });
 
 test("Idempotent payout creation verifies the existing payout against the accepted offer", () => {
