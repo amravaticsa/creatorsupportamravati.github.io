@@ -41,3 +41,8 @@ test("Idempotent payout creation verifies the existing payout against the accept
   assert.ok(source.includes('existing.currency!==eligible.currency'));
   assert.ok(source.includes("Existing payout does not match the currently accepted offer"));
 });
+
+test("Finance payouts require client-approved completed project and completed assignment", () => {
+  assert.ok(source.includes("JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id AND x.status='completed' JOIN projects p ON p.id=o.project_id AND p.status='completed'"));
+  assert.ok(source.includes("JOIN projects p ON p.id=o.project_id AND p.status='completed' WHERE o.id=? AND o.status='accepted' AND o.project_id=?"));
+});
