@@ -1505,11 +1505,20 @@ async function handle(req,env){
   const expected=await hmacHex(env.RAZORPAY_KEY_SECRET,orderId+"|"+paymentId);if(!constantTime(expected,signature))return bad("Razorpay payment signature did not match.",400,"signature_invalid");
   const pr=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(paymentId),{headers:{Authorization:"Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET)}}),payment=await pr.json().catch(()=>({}));
   if(!pr.ok||payment.order_id!==orderId||payment.amount!==record.amount_minor||String(payment.currency||"").toUpperCase()!==record.currency||payment.status!=="captured")return bad("Razorpay has not confirmed the captured client payment. Quote remains unpaid/partial.",409,"payment_not_captured");if(record.status==="succeeded"&&record.provider_payment_id!==paymentId)return bad("A different captured payment is already recorded for this order.",409,"payment_already_settled");
-  await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(paymentId,record.id).run();
+  if(record.status!=="succeeded"){
+   const settled=await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(paymentId,record.id,paymentId).run();
+   if(Number(settled.meta?.changes||0)!==1){
+    const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+    if(latest?.status!=="succeeded"||latest.provider_payment_id!==paymentId)return bad("Another payment verification changed this order. Reconcile the provider payment before retrying.",409,"payment_verification_conflict");
+   }
+  }
+  const verified=await env.DB.prepare("SELECT status,provider_payment_id,quote_id FROM payments WHERE id=? AND user_id=?").bind(record.id,a.id).first();
+  if(!verified||verified.status!=="succeeded"||verified.provider_payment_id!==paymentId||verified.quote_id!==record.quote_id)return bad("Captured payment could not be confirmed in the CSA ledger. Reconciliation is required.",409,"payment_ledger_conflict");
   const paidRow=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS paid FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor FROM client_quotes WHERE id=? AND client_id=?").bind(record.quote_id,a.id).first();
   if(!quote)return bad("Client quotation record not found.",404);
   const paymentStatus=Number(paidRow?.paid||0)>=quote.total_amount_minor?"paid":"partial";
-  await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(paymentStatus,record.quote_id).run();
+  const quoteUpdated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,a.id).run();
+  if(Number(quoteUpdated.meta?.changes||0)!==1)return bad("Captured payment is recorded, but the quotation payment summary needs reconciliation.",409,"quote_payment_summary_conflict");
   await log(env,a.id,"client_quote_payment_verified","payment",record.id,{quote_id:record.quote_id,payment_type:record.payment_type,payment_status:paymentStatus});
   return out({ok:true,status:"captured",payment_status:paymentStatus,paid_minor:Number(paidRow?.paid||0),total_minor:quote.total_amount_minor});
  }
