@@ -196,6 +196,14 @@ test("Finance reconciliation verifies editor deposit refund records against paym
   assert.ok(source.includes("COUNT(d.id)>1"));
 });
 
+test("Editor deposit refund webhook and reconciliation reject a release ledger coexisting with a refund", () => {
+  assert.ok(source.includes("AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'"));
+  assert.ok(source.includes("Number(ledger.release_records)!==0"));
+  assert.ok(source.includes("AS release_ledger_rows FROM payments p JOIN editor_deposit_refunds r"));
+  assert.ok(source.includes("refund_ledger_rows>0 AND release_ledger_rows>0"));
+  assert.ok(source.includes("refund_ledger_rows!=1 OR refund_ledger_amount_minor!=p.amount_minor OR release_ledger_rows!=0"));
+});
+
 test("Finance reconciliation identifies duplicate deposit ledger entries and client over-refunds", () => {
   assert.ok(source.includes("duplicate_deposit_ledger_entries:rows[12]"));
   assert.ok(source.includes("SUM(CASE WHEN entry_type='deposit_refunded' THEN 1 ELSE 0 END)>1"));
