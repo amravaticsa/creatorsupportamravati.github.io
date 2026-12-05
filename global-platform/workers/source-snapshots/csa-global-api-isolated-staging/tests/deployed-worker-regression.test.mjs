@@ -126,6 +126,12 @@ test("Immediate processed editor deposit refunds reconcile payment and exact led
   assert.ok(source.includes("ledger.offer_id!==payment.offer_id"));
 });
 
+test("Client refund webhook fallback requires one unique request and validates client/project identity", () => {
+  assert.ok(source.includes("const refundRows=requestId?await env.DB.prepare(\"SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?\").bind(requestId,clientPayment.id).all():await env.DB.prepare(\"SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?\").bind(clientPayment.id,refundEntity.id).all()"));
+  assert.ok(source.includes("refundRows?.results?.length===1?refundRows.results[0]:null"));
+  assert.ok(source.includes("sourceMatches=refund.client_id===clientPayment.user_id&&refund.project_id===clientPayment.project_id"));
+});
+
 test("Client refund webhooks bind provider events to the exact CSA refund request", () => {
   assert.ok(source.includes("refundEntity.notes?.csa_refund_request_id"));
   assert.ok(source.includes("WHERE id=? AND payment_id=?"));
