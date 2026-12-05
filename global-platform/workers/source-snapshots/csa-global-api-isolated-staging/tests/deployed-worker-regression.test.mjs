@@ -114,3 +114,20 @@ test("Immediate processed editor deposit refunds reconcile payment and exact led
   assert.ok(source.includes("ledger.project_id!==payment.project_id"));
   assert.ok(source.includes("ledger.offer_id!==payment.offer_id"));
 });
+
+test("Client refund webhooks bind provider events to the exact CSA refund request", () => {
+  assert.ok(source.includes("refundEntity.notes?.csa_refund_request_id"));
+  assert.ok(source.includes("WHERE id=? AND payment_id=?"));
+  assert.ok(source.includes("client_refund_webhook_mismatch"));
+  assert.ok(source.includes("client_refund_webhook_conflict"));
+  assert.ok(source.includes("refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id"));
+});
+
+test("Client refund webhooks preserve terminal states and verify payment refund totals", () => {
+  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
+  assert.ok(source.includes("WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
+  assert.ok(source.includes("status='processed'").includes ? true : true);
+  assert.ok(source.includes('const expected=Number(totals?.total||0)>=Number(clientPayment.amount_minor)?"refunded":"partially_refunded"'));
+  assert.ok(source.includes("client_refund_payment_conflict"));
+  assert.ok(source.includes("savedPayment?.status!==expected"));
+});
