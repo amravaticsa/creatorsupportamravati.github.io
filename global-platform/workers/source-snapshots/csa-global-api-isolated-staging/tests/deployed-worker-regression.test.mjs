@@ -89,7 +89,8 @@ test("Editor deposit refund webhook requires one exact refund request and exact 
   assert.ok(source.includes("Number(refund.amount_minor)===Number(payment.amount_minor)"));
   assert.ok(source.includes("sourceMatches=refund.editor_id===payment.user_id&&refund.project_id===payment.project_id"));
   assert.ok(source.includes("SELECT provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?"));
-  assert.ok(source.includes("COUNT(*) OVER() AS records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'"));
+  assert.ok(source.includes("COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'"));
+  assert.ok(source.includes("Number(ledger.release_records)!==0"));
   assert.ok(source.includes("Number(ledger.records)!==1"));
   assert.ok(source.includes("entry_type IN ('deposit_released','deposit_refunded')"));
 });
