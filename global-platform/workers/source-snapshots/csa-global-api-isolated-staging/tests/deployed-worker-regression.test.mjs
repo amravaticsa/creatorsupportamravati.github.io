@@ -19,3 +19,15 @@ test("API request path normalization removes all trailing slashes", () => {
 test("Editor password changes retain the deployed complexity policy", () => {
   assert.ok(source.includes('!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password)||!/[^A-Za-z0-9]/.test(password)'));
 });
+
+test("Finance payout transitions revalidate accepted offer, assignment and QC integrity", () => {
+  assert.ok(source.includes("o.status='accepted' AND o.project_id=? AND o.editor_id=? AND o.proposed_fee_minor=? AND o.fee_currency=?"));
+  assert.ok(source.includes("s.qc_status='approved') LIMIT 1"));
+  assert.ok(source.includes("payout_integrity_mismatch"));
+});
+
+test("Finance payout approval and paid confirmation use compare-and-set guards", () => {
+  assert.ok(source.includes("WHERE id=? AND status='pending_approval'"));
+  assert.ok(source.includes("WHERE id=? AND status='approved'"));
+  assert.ok(source.includes("payout_state_conflict"));
+});
