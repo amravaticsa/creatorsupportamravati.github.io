@@ -243,6 +243,13 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Razorpay client capture verifies quote ownership and rejects aggregate overpayment", () => {
+  assert.ok(source.includes("quote.client_id!==record.user_id"));
+  assert.ok(source.includes('webhook_quote_client_mismatch'));
+  assert.ok(source.includes("Number(paid?.total||0)>Number(quote.total_amount_minor)"));
+  assert.ok(source.includes('webhook_quote_overpayment'));
+});
+
 test("Razorpay deposit capture verifies exactly one matching received and locked ledger entry", () => {
   assert.ok(source.includes('SELECT editor_id,project_id,offer_id,entry_type,amount_minor,currency FROM deposit_ledger WHERE payment_id=?'));
   assert.ok(source.includes('exactEntry("deposit_received")'));
