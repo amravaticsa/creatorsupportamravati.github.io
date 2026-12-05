@@ -1805,7 +1805,12 @@ async function handle(req,env){
     const finalStatus=persistedRefund.status;
     if(finalStatus==="processed"){
      const totals=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(clientPayment.id).first();
-     const expected=Number(totals?.total||0)>=Number(clientPayment.amount_minor)?"refunded":"partially_refunded";
+     const processedTotal=Number(totals?.total||0);
+     if(processedTotal>Number(clientPayment.amount_minor)){
+      await log(env,clientPayment.user_id,"client_refund_over_refund_webhook","client_refund",refund.id,{payment_id:clientPayment.id,provider_refund_id:refundEntity.id,processed_refund_total_minor:processedTotal,payment_amount_minor:clientPayment.amount_minor});
+      return bad("Provider refund events exceed the original payment amount. Payment status was not advanced; Finance reconciliation is required.",409,"client_refund_over_refunded");
+     }
+     const expected=processedTotal>=Number(clientPayment.amount_minor)?"refunded":"partially_refunded";
      await env.DB.prepare("UPDATE payments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded')").bind(expected,clientPayment.id).run();
      const savedPayment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(clientPayment.id).first();
      if(savedPayment?.status!==expected){
