@@ -331,6 +331,17 @@ test("All client and editor refund write paths reject provider refund IDs alread
   assert.ok(source.includes("FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id"));
 });
 
+test("Client refund provider API response requires matching persisted identity, amount and currency", () => {
+  const start = source.indexOf('const next=payload.status==="processed"?');
+  const end = source.indexOf('if(finalStatus==="processed")', start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes("(provider_refund_id IS NULL OR provider_refund_id=?)"));
+  assert.ok(block.includes("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests"));
+  assert.ok(block.includes("finalRefund.provider_refund_id!==payload.id"));
+  assert.ok(block.includes("Number(finalRefund.amount_minor)!==Number(refund.amount_minor)"));
+  assert.ok(block.includes("client_refund_persistence_conflict"));
+});
+
 test("Client refund provider IDs are unique across requests and editor deposit refunds on settlement and webhook paths", () => {
   const settlementStart = source.indexOf('if(actor.action==="record_client_refund_settlement")');
   const settlementEnd = source.indexOf('if(actor.action==="record_editor_payout_paid")', settlementStart);
