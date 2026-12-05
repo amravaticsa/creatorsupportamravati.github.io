@@ -55,3 +55,14 @@ test("Client Razorpay verification uses compare-and-set and verifies the persist
   assert.ok(source.includes("payment_ledger_conflict"));
   assert.ok(source.includes("quote_payment_summary_conflict"));
 });
+
+test("Editor deposit verification guards payment, ledger and offer transitions as one checked batch", () => {
+  assert.ok(source.includes("AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
+  assert.ok(source.includes("settled?.[0]?.meta?.changes"));
+  assert.ok(source.includes("settled?.[1]?.meta?.changes"));
+  assert.ok(source.includes("settled?.[2]?.meta?.changes"));
+  assert.ok(source.includes("settled?.[3]?.meta?.changes"));
+  assert.ok(source.includes("deposit_verification_conflict"));
+  assert.ok(source.includes("deposit_ledger_conflict"));
+  assert.ok(source.includes("offerState?.status!==\"ready_for_assignment\""));
+});
