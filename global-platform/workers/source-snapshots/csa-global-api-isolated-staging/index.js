@@ -1778,8 +1778,14 @@ async function handle(req,env){
   if(event.startsWith("refund.")&&refundEntity?.payment_id){
    const clientPayment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type IN ('client_advance','client_balance')").bind(refundEntity.payment_id).first();
    if(clientPayment){
-    try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,clientPayment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null,request_id:refundEntity.notes?.csa_refund_request_id??null})).run();}
-    catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+    const eventPayload=JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null,request_id:refundEntity.notes?.csa_refund_request_id??null});
+    try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,clientPayment.id,eventPayload).run();}
+    catch(e){
+     if(!String(e.message||"").includes("UNIQUE"))throw e;
+     const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+     if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==clientPayment.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted refund payload.",409,"webhook_event_conflict");
+     // Exact duplicate payloads are safely reprocessed; downstream refund writes are idempotent and read back.
+    }
     const requestId=txt(refundEntity.notes?.csa_refund_request_id,120);
     const refundRows=requestId?await env.DB.prepare("SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?").bind(requestId,clientPayment.id).all():await env.DB.prepare("SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?").bind(clientPayment.id,refundEntity.id).all();
     const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
@@ -1825,8 +1831,14 @@ async function handle(req,env){
    if(!payment)return out({ok:true,ignored:true});
    const refundRows=await env.DB.prepare("SELECT id,provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).all();
    const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
-   try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,payment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null})).run();}
-   catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+   const eventPayload=JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null});
+   try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,payment.id,eventPayload).run();}
+   catch(e){
+    if(!String(e.message||"").includes("UNIQUE"))throw e;
+    const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+    if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==payment.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted refund payload.",409,"webhook_event_conflict");
+    // Exact duplicate payloads are safely reprocessed; downstream refund writes are idempotent and read back.
+   }
    if(!refund)return out({ok:true,ignored:true,reason:"No CSA refund request exists for this payment."});
    const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor)&&Number(refund.amount_minor)===Number(payment.amount_minor);
    const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase()&&String(refund.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
