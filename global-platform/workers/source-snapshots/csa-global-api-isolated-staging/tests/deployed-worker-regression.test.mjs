@@ -73,7 +73,9 @@ test("Razorpay captured webhooks cannot overwrite a different payment or skip le
   assert.ok(source.includes("webhook_payment_ledger_conflict"));
   assert.ok(source.includes("webhook_deposit_ledger_conflict"));
   assert.ok(source.includes("webhook_quote_summary_conflict"));
-  assert.ok(source.includes("COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')"));
+  assert.ok(source.includes("SELECT editor_id,project_id,offer_id,entry_type,amount_minor,currency FROM deposit_ledger WHERE payment_id=?"));
+  assert.ok(source.includes('exactEntry("deposit_received")'));
+  assert.ok(source.includes('exactEntry("deposit_locked")'));
 });
 
 test("Exact duplicate Razorpay refund webhooks can recover interrupted processing without accepting payload conflicts", () => {
