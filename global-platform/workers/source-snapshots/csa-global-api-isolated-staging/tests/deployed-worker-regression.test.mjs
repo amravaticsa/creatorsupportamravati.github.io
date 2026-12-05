@@ -241,6 +241,12 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.created_at DESC LIMIT 100"));
 });
 
+test("Finance refund webhook reconciliation orders by the payment webhook schema timestamp", () => {
+  assert.ok(source.includes("ORDER BY e.processed_at DESC LIMIT 100"));
+  assert.ok(source.includes("e.processed_at AS created_at,json_extract(e.payload_json,'$.refund_id')"));
+  assert.ok(!source.includes("ORDER BY e.created_at DESC LIMIT 100"));
+});
+
 test("Finance reconciliation surfaces unmatched Razorpay refund webhook events", () => {
   assert.ok(source.includes("unmatched_refund_webhook_events:rows[16]"));
   assert.ok(source.includes("NOT EXISTS(SELECT 1 FROM client_refund_requests c WHERE c.provider_refund_id=json_extract(e.payload_json,'$.refund_id'))"));
