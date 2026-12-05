@@ -217,3 +217,23 @@ test("Finance reconciliation detects a Razorpay refund webhook ID reused across 
   assert.ok(source.includes("HAVING COUNT(DISTINCT e.payment_id)>1"));
   assert.ok(source.includes("GROUP BY json_extract(e.payload_json,'$.refund_id')"));
 });
+
+test("Finance reconciliation verifies paid editor payouts against exactly one matching payment", () => {
+  assert.ok(source.includes("paid_editor_payout_payment_mismatches:rows[19]"));
+  assert.ok(source.includes("COUNT(pay.id)!=1"));
+  assert.ok(source.includes("MAX(pay.amount_minor)!=ep.amount_minor"));
+  assert.ok(source.includes("MAX(pay.currency)!=ep.currency"));
+  assert.ok(source.includes("MAX(pay.user_id)!=ep.editor_id"));
+  assert.ok(source.includes("MAX(pay.project_id)!=ep.project_id"));
+});
+
+test("Finance reconciliation flags incomplete editor payout approval and paid metadata", () => {
+  assert.ok(source.includes("editor_payout_workflow_metadata_issues:rows[20]"));
+  assert.ok(source.includes("ep.approved_by IS NULL OR ep.approved_at IS NULL"));
+  assert.ok(source.includes("ep.paid_by IS NULL OR ep.paid_at IS NULL OR ep.payment_reference IS NULL"));
+});
+
+test("Finance reconciliation detects duplicate editor payout payment records for one offer", () => {
+  assert.ok(source.includes("duplicate_editor_payout_payment_records:rows[21]"));
+  assert.ok(source.includes("GROUP BY offer_id HAVING COUNT(*)>1"));
+});
