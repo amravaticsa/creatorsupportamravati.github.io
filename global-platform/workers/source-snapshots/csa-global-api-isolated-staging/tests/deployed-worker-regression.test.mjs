@@ -290,10 +290,10 @@ test("New editor payout settlement verifies the persisted payment ledger before 
 
 test("Client refunds and editor payout settlement mutually exclude concurrent processing", () => {
   const payoutStart = source.indexOf('if(actor.action==="record_editor_payout_paid")');
-  const refundStart = source.indexOf('const lock=await env.DB.prepare("UPDATE client_refund_requests SET status=\'processing\'');
+  const refundStart = source.indexOf("const lock=await env.DB.prepare(\"UPDATE client_refund_requests SET status='processing'");
   assert.ok(payoutStart >= 0 && refundStart > payoutStart, "payout and client refund handlers must exist");
   const payoutRoute = source.slice(payoutStart, source.indexOf('if(actor.action==="review_client_refund")', payoutStart));
   const refundLock = source.slice(refundStart, refundStart + 1300);
-  assert.match(payoutRoute, /NOT EXISTS\\(SELECT 1 FROM client_refund_requests cr JOIN payments cp ON cp.id=cr.payment_id WHERE cp.project_id=editor_payouts.project_id AND cp.payment_type IN \\('client_advance','client_balance'\\) AND cr.status IN \\('requested','under_review','approved','processing','unknown'\\)\\)/);
-  assert.match(refundLock, /NOT EXISTS\\(SELECT 1 FROM editor_payouts ep JOIN project_offers eo ON eo.id=ep.offer_id WHERE eo.project_id=\\(SELECT project_id FROM payments WHERE id=client_refund_requests.payment_id\\) AND ep.status='paid'\\)/);
+  assert.ok(payoutRoute.includes("AND NOT EXISTS(SELECT 1 FROM client_refund_requests cr JOIN payments cp ON cp.id=cr.payment_id WHERE cp.project_id=editor_payouts.project_id AND cp.payment_type IN ('client_advance','client_balance') AND cr.status IN ('requested','under_review','approved','processing','unknown'))"));
+  assert.ok(refundLock.includes("AND NOT EXISTS(SELECT 1 FROM editor_payouts ep JOIN project_offers eo ON eo.id=ep.offer_id WHERE eo.project_id=(SELECT project_id FROM payments WHERE id=client_refund_requests.payment_id) AND ep.status='paid')"));
 });
