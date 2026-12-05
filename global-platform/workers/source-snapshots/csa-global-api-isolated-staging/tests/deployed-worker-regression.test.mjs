@@ -247,7 +247,7 @@ test("Finance reconciliation detects reused normalized editor payout bank refere
 test("Finance reconciliation detects reused manual bank transfer references across payment records", () => {
   assert.ok(source.includes("reused_manual_bank_transfer_references:rows[23]"));
   assert.ok(source.includes("provider='manual_bank_transfer'"));
-  assert.ok(source.includes("GROUP BY provider_payment_id HAVING COUNT(*)>1"));
+  assert.ok(source.includes("GROUP BY LOWER(TRIM(provider_payment_id)) HAVING COUNT(*)>1"));
 });
 
 test("Editor payout settlement rechecks normalized bank-reference uniqueness inside the atomic state claim", () => {
