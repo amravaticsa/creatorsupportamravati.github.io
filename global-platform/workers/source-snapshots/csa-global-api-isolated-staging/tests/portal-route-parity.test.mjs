@@ -175,6 +175,10 @@ test("client approval gates assignment completion and payout creation on project
   assert.match(route, /INSERT OR IGNORE INTO editor_payouts[^]*?SELECT \?,\?[^]*?status='completed'/);
   assert.match(route, /approvalResults\?\.\[0\]\?\.meta\?\.changes\|\|0\)!==1\|\|Number\(approvalResults\?\.\[1\]\?\.meta\?\.changes\|\|0\)!==1/);
   assert.match(route, /client_approval_conflict/);
+  assert.match(route, /SELECT id,project_id,editor_id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=\?/);
+  assert.match(route, /payout_record_mismatch/);
+  assert.match(route, /payout\.project_id!==project\.id\|\|payout\.editor_id!==latest\.editor_id/);
+  assert.match(route, /Number\(payout\.amount_minor\)!==Number\(latest\.proposed_fee_minor\)/);
 });
 
 test("new editor project-source uploads are frozen outside active or revision assignments", () => {
