@@ -76,6 +76,16 @@ test("Razorpay captured webhooks cannot overwrite a different payment or skip le
   assert.ok(source.includes("COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')"));
 });
 
+test("Exact duplicate Razorpay refund webhooks can recover interrupted processing without accepting payload conflicts", () => {
+  assert.ok(source.includes("const priorEvent=await env.DB.prepare(\"SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'\")"));
+  assert.ok(source.includes("priorEvent.event_type!==event"));
+  assert.ok(source.includes("priorEvent.payment_id!==clientPayment.id"));
+  assert.ok(source.includes("priorEvent.payment_id!==payment.id"));
+  assert.ok(source.includes("priorEvent.payload_json!==eventPayload"));
+  assert.ok(source.includes("webhook_event_conflict"));
+  assert.ok(source.includes("Exact duplicate payloads are safely reprocessed"));
+});
+
 test("Editor deposit refund webhooks cannot regress processed or failed terminal states", () => {
   assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
   assert.ok(source.includes("status=CASE WHEN status='processed' THEN status ELSE 'unknown' END"));
