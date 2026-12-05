@@ -75,3 +75,20 @@ test("Razorpay captured webhooks cannot overwrite a different payment or skip le
   assert.ok(source.includes("webhook_quote_summary_conflict"));
   assert.ok(source.includes("COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')"));
 });
+
+test("Editor deposit refund webhooks cannot regress processed or failed terminal states", () => {
+  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
+  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status ELSE 'unknown' END"));
+  assert.ok(source.includes("persistedRefund.provider_refund_id!==refundEntity.id"));
+  assert.ok(source.includes("const finalStatus=persistedRefund.status"));
+});
+
+test("Editor deposit refund webhook verifies the exact refund ledger and persisted payment status", () => {
+  assert.ok(source.includes("webhook_refund_ledger_conflict"));
+  assert.ok(source.includes("ledger.amount_minor)!==Number(payment.amount_minor)"));
+  assert.ok(source.includes("ledger.editor_id!==payment.user_id"));
+  assert.ok(source.includes("ledger.project_id!==payment.project_id"));
+  assert.ok(source.includes("ledger.offer_id!==payment.offer_id"));
+  assert.ok(source.includes("webhook_refund_payment_conflict"));
+  assert.ok(source.includes('persistedPayment?.status!=="refunded"'));
+});
