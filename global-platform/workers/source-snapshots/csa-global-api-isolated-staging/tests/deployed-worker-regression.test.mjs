@@ -92,3 +92,25 @@ test("Editor deposit refund webhook verifies the exact refund ledger and persist
   assert.ok(source.includes("webhook_refund_payment_conflict"));
   assert.ok(source.includes('persistedPayment?.status!=="refunded"'));
 });
+
+test("Editor deposit refund API treats ambiguous provider responses as unknown, not failed", () => {
+  assert.ok(source.includes('const uncertain=response.status===409||response.status>=500'));
+  assert.ok(source.includes('const next=uncertain?"unknown":"failed"'));
+  assert.ok(source.includes("idempotency_key:idempotencyKey"));
+  assert.ok(source.includes('status=? AND status=\'requesting\''));
+});
+
+test("Editor deposit refund API verifies persisted provider identity and refund amount", () => {
+  assert.ok(source.includes("persistedRefund.provider_refund_id!==payload.id"));
+  assert.ok(source.includes("Number(persistedRefund.amount_minor)!==Number(payment.amount_minor)"));
+  assert.ok(source.includes("refund_persistence_conflict"));
+  assert.ok(source.includes("refund_ledger_conflict"));
+});
+
+test("Immediate processed editor deposit refunds reconcile payment and exact ledger before success", () => {
+  assert.ok(source.includes("WHERE id=? AND status IN ('succeeded','refunded')"));
+  assert.ok(source.includes("persistedPayment?.status!==\"refunded\""));
+  assert.ok(source.includes("ledger.editor_id!==payment.user_id"));
+  assert.ok(source.includes("ledger.project_id!==payment.project_id"));
+  assert.ok(source.includes("ledger.offer_id!==payment.offer_id"));
+});
