@@ -294,6 +294,9 @@ test("Manual Editor deposit refund settlement verifies exact refund, payment and
   const block = source.slice(start, end);
   assert.ok(block.includes("editor_deposit_settlement_readback_failed"));
   assert.ok(block.includes("results?.[1]?.meta?.changes"));
+  assert.ok(block.includes("dl.entry_type='deposit_received' AND dl.editor_id=editor_deposit_refunds.editor_id"));
+  assert.ok(block.includes("dl.amount_minor=editor_deposit_refunds.amount_minor AND dl.currency=editor_deposit_refunds.currency)=1"));
+  assert.ok(block.includes("dl.entry_type IN ('deposit_released','deposit_refunded')"));
   assert.ok(block.includes("results?.[2]?.meta?.changes"));
   assert.ok(block.includes("Number(refundLedger.records)!==1"));
   assert.ok(block.includes('payment?.status!=="refunded"'));
