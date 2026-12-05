@@ -2172,14 +2172,7 @@ async function handle(req,env){
    await log(env,a.id,"editor_payout_approved","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency});
    await notifyInApp(env,current.editor_id,"editor_payout_approved","Payout approved","Your payout has been approved and is awaiting payment confirmation.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency});
   }else{
-   const reference=String(body.payment_reference||"").trim();
-   if(reference.length<3||reference.length>120)return bad("Enter the actual bank/UPI transfer reference (3–120 characters).",400,"payment_reference_required");
-   if(current.status==="paid")return out({ok:true,payout:current,idempotent:true});
-   if(current.status!=="approved")return bad("Only Finance-approved payouts can be marked paid.",409,"payout_not_approved");
-   const changed=await env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=COALESCE(?,note),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved'").bind(a.id,reference,body.note?String(body.note).slice(0,500):null,payoutId).run();
-   if(Number(changed.meta?.changes||0)!==1)return bad("Payout status changed during payment confirmation. Refresh the Finance queue before retrying.",409,"payout_state_conflict");
-   await log(env,a.id,"editor_payout_marked_paid","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
-   await notifyInApp(env,current.editor_id,"editor_payout_paid","Payout marked paid","Finance has recorded your payout as paid.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
+   return bad("This legacy mark-paid route is disabled because it does not create and verify the matching payment ledger record. Use the verified Finance payout settlement action instead.",409,"legacy_payout_settlement_disabled");
   }
   const updated=await env.DB.prepare("SELECT * FROM editor_payouts WHERE id=?").bind(payoutId).first();
   const expectedStatus=action==="approve"?"approved":"paid";
