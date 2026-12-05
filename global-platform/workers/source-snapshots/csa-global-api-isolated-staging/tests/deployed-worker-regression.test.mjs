@@ -296,6 +296,15 @@ test("Client refund processing serializes requests per payment and enforces rema
   assert.ok(lock.includes("amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>client_refund_requests.id),0) FROM payments p WHERE p.id=client_refund_requests.payment_id)"));
 });
 
+test("Mismatched provider refund responses cannot overwrite another refund's provider identity", () => {
+  const editorMismatch = source.slice(source.indexOf('const providerMatches=payload.payment_id===payment.provider_payment_id'), source.indexOf('const refundStatus=', source.indexOf('const providerMatches=payload.payment_id===payment.provider_payment_id')));
+  assert.ok(editorMismatch.includes("FROM editor_deposit_refunds other WHERE other.provider_refund_id=?"));
+  assert.ok(editorMismatch.includes("FROM client_refund_requests other WHERE other.provider_refund_id=?"));
+  const clientMismatch = source.slice(source.indexOf('if(payload.payment_id!==refund.provider_payment_id'), source.indexOf('const next=payload.status===', source.indexOf('if(payload.payment_id!==refund.provider_payment_id')));
+  assert.ok(clientMismatch.includes("FROM client_refund_requests other WHERE other.provider_refund_id=?"));
+  assert.ok(clientMismatch.includes("FROM editor_deposit_refunds other WHERE other.provider_refund_id=?"));
+});
+
 test("All client and editor refund write paths reject provider refund IDs already used by another refund", () => {
   const editorSettlementStart = source.indexOf('if(actor.action==="record_editor_deposit_settlement")');
   const editorSettlementEnd = source.indexOf('if(actor.action==="create_editor_payout")', editorSettlementStart);
