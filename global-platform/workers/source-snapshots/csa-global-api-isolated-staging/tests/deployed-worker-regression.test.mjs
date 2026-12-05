@@ -66,3 +66,12 @@ test("Editor deposit verification guards payment, ledger and offer transitions a
   assert.ok(source.includes("deposit_ledger_conflict"));
   assert.ok(source.includes("offerState?.status!==\"ready_for_assignment\""));
 });
+
+test("Razorpay captured webhooks cannot overwrite a different payment or skip ledger reconciliation", () => {
+  assert.ok(source.includes("record.status===\"succeeded\"&&record.provider_payment_id!==pid"));
+  assert.ok(source.includes("webhook_payment_conflict"));
+  assert.ok(source.includes("webhook_payment_ledger_conflict"));
+  assert.ok(source.includes("webhook_deposit_ledger_conflict"));
+  assert.ok(source.includes("webhook_quote_summary_conflict"));
+  assert.ok(source.includes("COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')"));
+});
