@@ -2067,6 +2067,8 @@ async function handle(req,env){
    await notifyInApp(env,current.editor_id,"editor_payout_paid","Payout marked paid","Finance has recorded your payout as paid.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
   }
   const updated=await env.DB.prepare("SELECT * FROM editor_payouts WHERE id=?").bind(payoutId).first();
+  const expectedStatus=action==="approve"?"approved":"paid";
+  if(!updated||updated.status!==expectedStatus)return bad("Payout transition could not be verified from the persisted record. Refresh the Finance queue and reconcile before retrying.",409,"payout_state_conflict");
   return out({ok:true,payout:updated,transfer_initiated:false,note:"This records Finance approval/payment confirmation only. It does not initiate a bank or Razorpay transfer."});
  }
  if(m==="GET"&&p==="/v1/admin/finance/refund-dashboard"){
