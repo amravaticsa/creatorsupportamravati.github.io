@@ -46,3 +46,12 @@ test("Finance payouts require client-approved completed project and completed as
   assert.ok(source.includes("JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id AND x.status='completed' JOIN projects p ON p.id=o.project_id AND p.status='completed'"));
   assert.ok(source.includes("JOIN projects p ON p.id=o.project_id AND p.status='completed' WHERE o.id=? AND o.status='accepted' AND o.project_id=?"));
 });
+
+test("Client Razorpay verification uses compare-and-set and verifies the persisted payment ledger", () => {
+  assert.ok(source.includes("AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
+  assert.ok(source.includes('latest?.status!=="succeeded"||latest.provider_payment_id!==paymentId'));
+  assert.ok(source.includes("payment_verification_conflict"));
+  assert.ok(source.includes("verified.status!==\"succeeded\"||verified.provider_payment_id!==paymentId||verified.quote_id!==record.quote_id"));
+  assert.ok(source.includes("payment_ledger_conflict"));
+  assert.ok(source.includes("quote_payment_summary_conflict"));
+});
