@@ -139,3 +139,16 @@ test("Client refund processor supports subsequent partial refunds and verifies p
   assert.ok(source.includes("savedPayment?.status!==expectedPaymentStatus"));
   assert.ok(source.includes("client_refund_payment_conflict"));
 });
+
+test("Stale client refund processing can be retried only after ten minutes using the same idempotency key", () => {
+  assert.ok(source.includes("const staleProcessingCutoff=new Date(Date.now()-10*60*1000).toISOString()"));
+  assert.ok(source.includes("refund.status===\"processing\"&&refund.updated_at&&refund.updated_at<=staleProcessingCutoff"));
+  assert.ok(source.includes("status='processing' AND updated_at<=?"));
+  assert.ok(source.includes("X-Refund-Idempotency"));
+  assert.ok(source.includes('("csa_refund_"+refund.id)'));
+});
+
+test("Finance reconciliation explicitly flags stale client refunds", () => {
+  assert.ok(source.includes("AS stale_processing FROM client_refund_requests"));
+  assert.ok(source.includes("updated_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 minutes')"));
+});
