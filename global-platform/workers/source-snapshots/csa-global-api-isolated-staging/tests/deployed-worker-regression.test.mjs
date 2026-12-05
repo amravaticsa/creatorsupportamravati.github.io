@@ -271,3 +271,18 @@ test("Legacy editor payout mark-paid route is disabled unless it uses verified p
   assert.ok(source.includes("This legacy mark-paid route is disabled because it does not create and verify the matching payment ledger record."));
   assert.ok(source.includes('const payoutAction=p.match(/^\\/v1\\/admin\\/finance\\/editor-payouts\\/([\\w-]+)\\/(approve|mark-paid)$/)'));
 });
+
+test("Paid editor payout retries require exactly one fully matching payment ledger row", () => {
+  assert.ok(source.includes('const existingPayments=await env.DB.prepare("SELECT id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_payment_id,idempotency_key,status FROM payments WHERE idempotency_key=? OR LOWER(TRIM(provider_payment_id))=LOWER(TRIM(?))")'));
+  assert.ok(source.includes("matches.length===1?matches[0]:null"));
+  assert.ok(source.includes('payment.idempotency_key!=="editor-payout:"+payoutId'));
+  assert.ok(source.includes('payment.status!=="succeeded"'));
+  assert.ok(source.includes("payout_ledger_reconciliation_required"));
+});
+
+test("New editor payout settlement verifies the persisted payment ledger before success or audit logging", () => {
+  assert.ok(source.includes("const paymentRows=await env.DB.prepare"));
+  assert.ok(source.includes("paymentMatches.length===1?paymentMatches[0]:null"));
+  assert.ok(source.includes("payout_ledger_readback_failed"));
+  assert.ok(source.includes("payment_id:payment.id,amount_minor:payout.amount_minor"));
+});
