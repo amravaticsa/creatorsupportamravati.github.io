@@ -1769,6 +1769,10 @@ async function handle(req,env){
    if(verified?.status!=="succeeded"||verified.provider_payment_id!==paymentId||offerState?.status!=="ready_for_assignment")return bad("Captured deposit could not be confirmed across the payment and offer records. Finance reconciliation is required.",409,"deposit_state_conflict");
    await log(env,a.id,"razorpay_deposit_verified","payment",record.id,{provider_payment_id:paymentId});
   }
+  const ledgerRows=await env.DB.prepare("SELECT entry_type,editor_id,project_id,offer_id,amount_minor,currency FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).all();
+  const exactLedger=(kind)=>ledgerRows?.results?.filter(row=>row.entry_type===kind&&row.editor_id===a.id&&row.project_id===record.project_id&&row.offer_id===record.offer_id&&Number(row.amount_minor)===Number(record.amount_minor)&&String(row.currency||"").toUpperCase()===String(record.currency||"").toUpperCase()).length===1;
+  const finalOffer=await env.DB.prepare("SELECT status FROM project_offers WHERE id=? AND editor_id=? AND project_id=?").bind(record.offer_id,a.id,record.project_id).first();
+  if(ledgerRows?.results?.length!==2||!exactLedger("deposit_received")||!exactLedger("deposit_locked")||!["ready_for_assignment","assigned","accepted"].includes(finalOffer?.status))return bad("Captured deposit verification does not match its exact ledger and offer state. Finance reconciliation is required.",409,"deposit_ledger_readback_conflict");
   return out({ok:true,status:"captured",next_step:"await_csa_assignment"});
  }
  if(m==="POST"&&p==="/v1/webhooks/razorpay"){
