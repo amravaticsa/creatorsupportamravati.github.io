@@ -328,6 +328,9 @@ test("Manual Editor deposit refund settlement verifies exact refund, payment and
   assert.ok(block.includes("const verifyExistingSettlement=async()=>"));
   assert.ok(block.includes("return await verifyExistingSettlement()"));
   assert.ok(block.includes("Number(ledger.release_records)===0"));
+  assert.ok(block.includes("providerIdConflicts"));
+  assert.ok(block.includes("Number(providerIdConflicts?.conflicts||0)===0"));
+  assert.ok(block.includes("FROM client_refund_requests WHERE provider_refund_id=?"));
   assert.ok(block.includes("Number(refundLedger.release_records)!==0"));
   assert.ok(block.includes('payment?.status!=="refunded"'));
   assert.ok(block.indexOf("editor_deposit_settlement_readback_failed") < block.indexOf('await log(env,null,"editor_deposit_refund_processed_manual"'));
