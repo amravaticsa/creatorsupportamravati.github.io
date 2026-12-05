@@ -1678,12 +1678,20 @@ async function handle(req,env){
   const payment=await pr.json();
   if(!pr.ok||payment.order_id!==orderId||payment.amount!==record.amount_minor||payment.currency!==record.currency||payment.status!=="captured")return bad("Razorpay has not confirmed a captured payment. Assignment remains locked.",409,"payment_not_captured");if(record.status==="succeeded"&&record.provider_payment_id!==paymentId)return bad("A different captured payment is already recorded for this order.",409,"payment_already_settled");
   if(record.status!=="succeeded"){
-   await env.DB.batch([
-    env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(paymentId,record.id),
+   const settled=await env.DB.batch([
+    env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(paymentId,record.id,paymentId),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_received',?,?,?,?)").bind(uid("dep"),a.id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Razorpay captured payment",a.id),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_locked',?,?,?,?)").bind(uid("dep"),a.id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Locked to project pending CSA release/refund decision",a.id),
     env.DB.prepare("UPDATE project_offers SET status='ready_for_assignment' WHERE id=? AND status='deposit_pending'").bind(record.offer_id)
    ]);
+   if(Number(settled?.[0]?.meta?.changes||0)!==1||Number(settled?.[1]?.meta?.changes||0)!==1||Number(settled?.[2]?.meta?.changes||0)!==1||Number(settled?.[3]?.meta?.changes||0)!==1){
+    const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+    if(latest?.status!=="succeeded"||latest.provider_payment_id!==paymentId)return bad("Another deposit verification changed this order. Reconcile the provider payment before retrying.",409,"deposit_verification_conflict");
+    return bad("Deposit was captured but its ledger or offer transition needs Finance reconciliation.",409,"deposit_ledger_conflict");
+   }
+   const verified=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=? AND user_id=?").bind(record.id,a.id).first();
+   const offerState=await env.DB.prepare("SELECT status FROM project_offers WHERE id=? AND editor_id=?").bind(record.offer_id,a.id).first();
+   if(verified?.status!=="succeeded"||verified.provider_payment_id!==paymentId||offerState?.status!=="ready_for_assignment")return bad("Captured deposit could not be confirmed across the payment and offer records. Finance reconciliation is required.",409,"deposit_state_conflict");
    await log(env,a.id,"razorpay_deposit_verified","payment",record.id,{provider_payment_id:paymentId});
   }
   return out({ok:true,status:"captured",next_step:"await_csa_assignment"});
