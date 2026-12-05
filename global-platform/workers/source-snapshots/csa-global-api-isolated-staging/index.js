@@ -2048,11 +2048,13 @@ async function handle(req,env){
   if(env.ENVIRONMENT!=="staging"||!env.RAZORPAY_KEY_ID||!env.RAZORPAY_KEY_SECRET||!env.RAZORPAY_KEY_ID.startsWith("rzp_test_"))return bad("Client refund processing is restricted to Razorpay Test Mode on Staging.",503);
   const refund=await env.DB.prepare("SELECT r.*,p.provider_payment_id,p.amount_minor AS payment_amount_minor,p.currency AS payment_currency,p.status AS payment_status,p.provider,p.payment_type FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(clientRefundProcess[1]).first();
   if(!refund)return bad("Client refund request not found.",404);
-  if(!["approved","unknown"].includes(refund.status))return bad("Only approved or safely retryable unknown refunds can be processed.",409);
+  const staleProcessingCutoff=new Date(Date.now()-10*60*1000).toISOString();
+  const staleProcessing=refund.status==="processing"&&refund.updated_at&&refund.updated_at<=staleProcessingCutoff;
+  if(!["approved","unknown"].includes(refund.status)&&!staleProcessing)return bad("Only approved, unknown, or processing refunds stale for at least 10 minutes can be safely retried.",409);
   if(refund.provider!=="razorpay"||!refund.provider_payment_id||!["client_advance","client_balance"].includes(refund.payment_type))return bad("Original Razorpay client payment is not eligible.",409);
   if(!["succeeded","partially_refunded"].includes(refund.payment_status))return bad("Original payment is not in a refundable captured state.",409);
   const idempotencyKey=("csa_refund_"+refund.id).replace(/[^A-Za-z0-9_-]/g,"").slice(0,36);
-  const lock=await env.DB.prepare("UPDATE client_refund_requests SET status='processing',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('approved','unknown')").bind(refund.id).run();
+  const lock=await env.DB.prepare("UPDATE client_refund_requests SET status='processing',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND (status IN ('approved','unknown') OR (status='processing' AND updated_at<=?))").bind(refund.id,staleProcessingCutoff).run();
   if(!lock.meta?.changes)return bad("Refund is already processing or its status changed. Refresh the queue.",409);
   const auth="Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET);
   let providerPayment,verify;
@@ -2205,7 +2207,7 @@ async function handle(req,env){
    env.DB.prepare("SELECT status,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor,currency FROM editor_payouts GROUP BY status,currency ORDER BY status"),
    env.DB.prepare("SELECT status,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor,currency FROM payments GROUP BY status,currency ORDER BY status"),
    env.DB.prepare("SELECT COUNT(*) AS events FROM payment_webhook_events"),
-   env.DB.prepare("SELECT id,payment_id,client_id,project_id,amount_minor,currency,reason,status,provider_refund_id,created_at,updated_at FROM client_refund_requests WHERE status IN ('requested','under_review','approved','processing','unknown','failed') ORDER BY created_at DESC LIMIT 100"),
+   env.DB.prepare("SELECT id,payment_id,client_id,project_id,amount_minor,currency,reason,status,provider_refund_id,created_at,updated_at,CASE WHEN status='processing' AND updated_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 minutes') THEN 1 ELSE 0 END AS stale_processing FROM client_refund_requests WHERE status IN ('requested','under_review','approved','processing','unknown','failed') ORDER BY created_at DESC LIMIT 100"),
    env.DB.prepare("SELECT id,payment_id,editor_id,project_id,amount_minor,currency,status,provider_refund_id,created_at,updated_at FROM editor_deposit_refunds WHERE status IN ('requesting','unknown','failed','pending') ORDER BY created_at DESC LIMIT 100"),
    env.DB.prepare("SELECT id,offer_id,project_id,editor_id,amount_minor,currency,status,payment_reference,created_at,updated_at FROM editor_payouts WHERE status IN ('pending_approval','approved') ORDER BY created_at DESC LIMIT 100")
   ]);
