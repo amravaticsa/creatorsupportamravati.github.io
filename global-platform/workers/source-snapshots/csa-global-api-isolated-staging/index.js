@@ -1750,13 +1750,15 @@ async function handle(req,env){
     try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,clientPayment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null,request_id:refundEntity.notes?.csa_refund_request_id??null})).run();}
     catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
     const requestId=txt(refundEntity.notes?.csa_refund_request_id,120);
-    const refund=requestId?await env.DB.prepare("SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?").bind(requestId,clientPayment.id).first():await env.DB.prepare("SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?").bind(clientPayment.id,refundEntity.id).first();
+    const refundRows=requestId?await env.DB.prepare("SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?").bind(requestId,clientPayment.id).all():await env.DB.prepare("SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?").bind(clientPayment.id,refundEntity.id).all();
+    const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
     if(!refund)return out({ok:true,ignored:true,reason:"No uniquely matching CSA client refund request was found; Finance reconciliation is required."});
     const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor);
     const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase();
+    const sourceMatches=refund.client_id===clientPayment.user_id&&refund.project_id===clientPayment.project_id;
     const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
-    if(!amountMatches||!currencyMatches||!refundIdMatches){
-     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches};
+    if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
+     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
      await env.DB.prepare("UPDATE client_refund_requests SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id).run();
      await log(env,clientPayment.user_id,"client_refund_webhook_mismatch","client_refund",refund.id,detail);
      return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference mismatch requires Finance reconciliation."});
