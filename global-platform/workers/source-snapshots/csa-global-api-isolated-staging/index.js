@@ -1881,7 +1881,7 @@ async function handle(req,env){
   if(!orderId)return out({ok:true,ignored:true});
   const record=await env.DB.prepare("SELECT * FROM payments WHERE provider_order_id=? AND provider='razorpay'").bind(orderId).first();
   if(!record)return out({ok:true,ignored:true});
-  const eventPayload=JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null});
+  const eventPayload=JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null,amount:entity.amount??null,currency:entity.currency??null,status:entity.status??null});
   try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,record.id,eventPayload).run();}
   catch(e){
    if(!String(e.message||"").includes("UNIQUE"))throw e;
