@@ -1722,6 +1722,46 @@ async function handle(req,env){
   const body=JSON.parse(raw),event=txt(body.event,100);
   const refundEntity=body.payload?.refund?.entity;
   if(event.startsWith("refund.")&&refundEntity?.payment_id){
+   const clientPayment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type IN ('client_advance','client_balance')").bind(refundEntity.payment_id).first();
+   if(clientPayment){
+    try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,clientPayment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null,request_id:refundEntity.notes?.csa_refund_request_id??null})).run();}
+    catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+    const requestId=txt(refundEntity.notes?.csa_refund_request_id,120);
+    const refund=requestId?await env.DB.prepare("SELECT * FROM client_refund_requests WHERE id=? AND payment_id=?").bind(requestId,clientPayment.id).first():await env.DB.prepare("SELECT * FROM client_refund_requests WHERE payment_id=? AND provider_refund_id=?").bind(clientPayment.id,refundEntity.id).first();
+    if(!refund)return out({ok:true,ignored:true,reason:"No uniquely matching CSA client refund request was found; Finance reconciliation is required."});
+    const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor);
+    const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase();
+    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
+    if(!amountMatches||!currencyMatches||!refundIdMatches){
+     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches};
+     await env.DB.prepare("UPDATE client_refund_requests SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id).run();
+     await log(env,clientPayment.user_id,"client_refund_webhook_mismatch","client_refund",refund.id,detail);
+     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference mismatch requires Finance reconciliation."});
+    }
+    const incoming=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"processing";
+    const responseJson=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
+    await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN COALESCE(processed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)").bind(refundEntity.id,incoming,incoming,responseJson,incoming,refund.id,refundEntity.id).run();
+    const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refund.id,clientPayment.id).first();
+    if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id||Number(persistedRefund.amount_minor)!==Number(refund.amount_minor)||String(persistedRefund.currency).toUpperCase()!==String(refund.currency).toUpperCase()){
+     await log(env,clientPayment.user_id,"client_refund_webhook_conflict","client_refund",refund.id,{provider_refund_id:refundEntity.id});
+     return bad("Client refund webhook could not be reconciled to its request. Finance review is required.",409,"client_refund_webhook_conflict");
+    }
+    const finalStatus=persistedRefund.status;
+    if(finalStatus==="processed"){
+     const totals=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(clientPayment.id).first();
+     const expected=Number(totals?.total||0)>=Number(clientPayment.amount_minor)?"refunded":"partially_refunded";
+     await env.DB.prepare("UPDATE payments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded')").bind(expected,clientPayment.id).run();
+     const savedPayment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(clientPayment.id).first();
+     if(savedPayment?.status!==expected){
+      await log(env,clientPayment.user_id,"client_refund_payment_conflict","client_refund",refund.id,{expected_status:expected,persisted_status:savedPayment?.status||null});
+      return bad("Client refund was processed but payment totals need Finance reconciliation.",409,"client_refund_payment_conflict");
+     }
+    }
+    await log(env,clientPayment.user_id,"client_refund_webhook_"+finalStatus,"client_refund",refund.id,{payment_id:clientPayment.id,provider_refund_id:refundEntity.id,amount_minor:refund.amount_minor,currency:refund.currency});
+    return out({ok:true,processed:true,refund_status:finalStatus,refund_id:refund.id});
+   }
+  }
+  if(event.startsWith("refund.")&&refundEntity?.payment_id){
    const payment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type='editor_security_deposit'").bind(refundEntity.payment_id).first();
    if(!payment)return out({ok:true,ignored:true});
    const refund=await env.DB.prepare("SELECT id,provider_refund_id,status FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).first();
