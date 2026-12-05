@@ -241,6 +241,14 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.created_at DESC LIMIT 100"));
 });
 
+test("Exact duplicate payment capture webhooks can recover interrupted settlement without accepting payload conflicts", () => {
+  assert.ok(source.includes("const priorEvent=await env.DB.prepare(\"SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'\")"));
+  assert.ok(source.includes("priorEvent.payment_id!==record.id"));
+  assert.ok(source.includes("priorEvent.payload_json!==eventPayload"));
+  assert.ok(source.includes("Webhook event ID conflicts with a different persisted payment payload."));
+  assert.ok(source.includes("Re-run exact duplicate events so an interrupted capture can complete"));
+});
+
 test("Finance refund webhook reconciliation orders by the payment webhook schema timestamp", () => {
   assert.ok(source.includes("ORDER BY e.processed_at DESC LIMIT 100"));
   assert.ok(source.includes("e.processed_at AS created_at,json_extract(e.payload_json,'$.refund_id')"));
