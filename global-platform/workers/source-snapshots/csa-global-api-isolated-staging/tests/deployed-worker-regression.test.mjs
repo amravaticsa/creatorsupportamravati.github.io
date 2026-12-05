@@ -150,9 +150,9 @@ test("Client refund webhooks preserve terminal states and verify payment refund 
   assert.ok(source.includes("AND (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')<=amount_minor"));
   assert.ok(source.includes("processedTotal>Number(savedPayment?.amount_minor||clientPayment.amount_minor)"));
   assert.ok(source.includes("client_refund_over_refunded"));
-  assert.ok(source.includes('const expected=processedTotal>=Number(savedPayment?.amount_minor||clientPayment.amount_minor)?"refunded":"partially_refunded"'));
+  assert.ok(source.includes("processed_total_minor FROM payments WHERE id=?"));
+  assert.ok(source.includes('!["partially_refunded","refunded"].includes(savedPayment.status)'));
   assert.ok(source.includes("client_refund_payment_conflict"));
-  assert.ok(source.includes("savedPayment?.status!==expected"));
 });
 
 test("Client refund processor supports subsequent partial refunds and verifies payment status CAS", () => {
