@@ -197,3 +197,16 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("FROM editor_deposit_refunds r JOIN payment_webhook_events e"));
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.created_at DESC LIMIT 100"));
 });
+
+test("Finance reconciliation surfaces unmatched Razorpay refund webhook events", () => {
+  assert.ok(source.includes("unmatched_refund_webhook_events:rows[16]"));
+  assert.ok(source.includes("NOT EXISTS(SELECT 1 FROM client_refund_requests c WHERE c.provider_refund_id=json_extract(e.payload_json,'$.refund_id'))"));
+  assert.ok(source.includes("NOT EXISTS(SELECT 1 FROM editor_deposit_refunds d WHERE d.provider_refund_id=json_extract(e.payload_json,'$.refund_id'))"));
+});
+
+test("Finance reconciliation detects provider refund IDs reused across client and editor refund records", () => {
+  assert.ok(source.includes("cross_type_duplicate_provider_refund_ids:rows[17]"));
+  assert.ok(source.includes("JOIN editor_deposit_refunds d ON d.provider_refund_id=c.provider_refund_id"));
+  assert.ok(source.includes("COUNT(DISTINCT c.id) AS client_refund_records"));
+  assert.ok(source.includes("COUNT(DISTINCT d.id) AS editor_refund_records"));
+});
