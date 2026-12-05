@@ -1714,7 +1714,7 @@ async function handle(req,env){
    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
    if(!amountMatches||!currencyMatches||!refundIdMatches){
     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:payment.amount_minor,expected_currency:payment.currency,refund_id_conflict:!refundIdMatches};
-    await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(JSON.stringify(detail).slice(0,3000),payment.id).run();
+    await env.DB.prepare("UPDATE editor_deposit_refunds SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(JSON.stringify(detail).slice(0,3000),payment.id).run();
     await log(env,payment.user_id,"editor_deposit_refund_unknown","deposit_refund",payment.id,detail);
     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
    }
