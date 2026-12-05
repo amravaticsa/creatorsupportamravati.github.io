@@ -241,6 +241,12 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Razorpay payment.failed webhooks validate exact amount currency and failed status before changing payment state", () => {
+  assert.ok(source.includes('if(entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())'));
+  assert.ok(source.includes('WHERE id=? AND status!=\'succeeded\''));
+  assert.ok(source.includes('webhook_payment_failure_mismatch'));
+});
+
 test("Exact duplicate payment capture webhooks can recover interrupted settlement without accepting payload conflicts", () => {
   assert.ok(source.includes("amount:entity.amount??null,currency:entity.currency??null,status:entity.status??null"));
 
