@@ -2027,8 +2027,11 @@ async function handle(req,env){
   const offerId=String(body.offer_id||"").trim();
   if(!/^[A-Za-z0-9_-]{4,100}$/.test(offerId))return bad("A valid accepted offer_id is required.",400,"invalid_offer_id");
   const existing=await env.DB.prepare("SELECT * FROM editor_payouts WHERE offer_id=?").bind(offerId).first();
-  if(existing)return out({ok:true,payout:existing,created:false,idempotent:true});
   const eligible=await env.DB.prepare("SELECT o.id AS offer_id,o.project_id,o.editor_id,o.proposed_fee_minor AS amount_minor,o.fee_currency AS currency FROM project_offers o JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id WHERE o.id=? AND o.status='accepted' AND o.proposed_fee_minor>0 AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.assignment_id=x.id AND s.qc_status='approved') LIMIT 1").bind(offerId).first();
+  if(existing){
+   if(!eligible||existing.project_id!==eligible.project_id||existing.editor_id!==eligible.editor_id||Number(existing.amount_minor)!==Number(eligible.amount_minor)||existing.currency!==eligible.currency)return bad("Existing payout does not match the currently accepted offer, assigned editor, approved work and fee. Finance reconciliation is required.",409,"payout_integrity_mismatch");
+   return out({ok:true,payout:existing,created:false,idempotent:true});
+  }
   if(!eligible)return bad("Payout can be created only for an accepted offer with QC-approved work and a positive fee.",409,"not_payout_eligible");
   const id=uid("payout");
   await env.DB.prepare("INSERT INTO editor_payouts(id,offer_id,project_id,editor_id,amount_minor,currency,status,created_by) VALUES(?,?,?,?,?,?,'pending_approval',?)").bind(id,eligible.offer_id,eligible.project_id,eligible.editor_id,eligible.amount_minor,eligible.currency,a.id).run();
