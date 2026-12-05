@@ -1372,7 +1372,7 @@ async function handle(req,env){
   }
   const providerMatches=payload.payment_id===payment.provider_payment_id&&Number(payload.amount)===Number(payment.amount_minor)&&String(payload.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
   if(!providerMatches){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId).run();
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting' AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId,payload.id,payload.id).run();
    await log(env,a.id,"editor_deposit_refund_unknown","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
    return bad("Razorpay returned a refund response that did not match the full deposit. Status is unknown; reconcile in Razorpay before any retry.",502,"refund_response_mismatch");
   }
@@ -2099,7 +2099,7 @@ async function handle(req,env){
    return bad(uncertain?"Razorpay reports an uncertain or in-progress request. Reconcile before retrying.":"Razorpay rejected the refund request; review the provider response.",502,"refund_provider_response");
   }
   if(payload.payment_id!==refund.provider_payment_id||Number(payload.amount)!==Number(refund.amount_minor)||String(payload.currency||"").toUpperCase()!==String(refund.currency||"").toUpperCase()){
-   await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,JSON.stringify({reason:"Provider response mismatch",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refund.id).run();
+   await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(payload.id,JSON.stringify({reason:"Provider response mismatch",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refund.id,payload.id,payload.id).run();
    await log(env,a.id,"client_refund_unknown","client_refund",refund.id,{provider_refund_id:payload.id});
    return bad("Razorpay response mismatch. Refund status is unknown and needs reconciliation.",502,"refund_response_mismatch");
   }
