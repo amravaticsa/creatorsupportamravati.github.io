@@ -1589,6 +1589,7 @@ async function handle(req,env){
   if(!verified||verified.status!=="succeeded"||verified.provider_payment_id!==paymentId||verified.quote_id!==record.quote_id)return bad("Captured payment could not be confirmed in the CSA ledger. Reconciliation is required.",409,"payment_ledger_conflict");
   const paidRow=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS paid FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor FROM client_quotes WHERE id=? AND client_id=?").bind(record.quote_id,a.id).first();
   if(!quote)return bad("Client quotation record not found.",404);
+  if(Number(paidRow?.paid||0)>Number(quote.total_amount_minor))return bad("Captured client payments exceed the quotation total. Finance reconciliation is required.",409,"quote_payment_overpayment");
   const paymentStatus=Number(paidRow?.paid||0)>=quote.total_amount_minor?"paid":"partial";
   const quoteUpdated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,a.id).run();
   if(Number(quoteUpdated.meta?.changes||0)!==1)return bad("Captured payment is recorded, but the quotation payment summary needs reconciliation.",409,"quote_payment_summary_conflict");
