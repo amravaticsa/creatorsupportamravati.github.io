@@ -1881,8 +1881,14 @@ async function handle(req,env){
   if(!orderId)return out({ok:true,ignored:true});
   const record=await env.DB.prepare("SELECT * FROM payments WHERE provider_order_id=? AND provider='razorpay'").bind(orderId).first();
   if(!record)return out({ok:true,ignored:true});
-  try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,record.id,JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null})).run();}
-  catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
+  const eventPayload=JSON.stringify({event,order_id:orderId,provider_payment_id:entity.id||null});
+  try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,record.id,eventPayload).run();}
+  catch(e){
+   if(!String(e.message||"").includes("UNIQUE"))throw e;
+   const priorEvent=await env.DB.prepare("SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'").bind(eventId).first();
+   if(!priorEvent||priorEvent.event_type!==event||priorEvent.payment_id!==record.id||priorEvent.payload_json!==eventPayload)return bad("Webhook event ID conflicts with a different persisted payment payload.",409,"webhook_event_conflict");
+   // Re-run exact duplicate events so an interrupted capture can complete its idempotent ledger checks.
+  }
   if(event==="payment.captured"){
    const pid=entity.id||record.provider_payment_id;
    if(!pid||entity.status!=="captured"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())return bad("Captured webhook amount or currency mismatch.",409);
