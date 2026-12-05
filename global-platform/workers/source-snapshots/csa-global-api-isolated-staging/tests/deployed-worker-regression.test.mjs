@@ -241,6 +241,13 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Razorpay deposit capture verifies exactly one matching received and locked ledger entry", () => {
+  assert.ok(source.includes('SELECT editor_id,project_id,offer_id,entry_type,amount_minor,currency FROM deposit_ledger WHERE payment_id=?'));
+  assert.ok(source.includes('exactEntry("deposit_received")'));
+  assert.ok(source.includes('exactEntry("deposit_locked")'));
+  assert.ok(source.includes('entries.length!==2'));
+});
+
 test("Razorpay payment.failed webhooks validate exact amount currency and failed status before changing payment state", () => {
   assert.ok(source.includes('if(entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())'));
   assert.ok(source.includes('WHERE id=? AND status!=\'succeeded\''));
