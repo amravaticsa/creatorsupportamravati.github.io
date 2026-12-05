@@ -1787,16 +1787,18 @@ async function handle(req,env){
   if(event.startsWith("refund.")&&refundEntity?.payment_id){
    const payment=await env.DB.prepare("SELECT * FROM payments WHERE provider='razorpay' AND provider_payment_id=? AND payment_type='editor_security_deposit'").bind(refundEntity.payment_id).first();
    if(!payment)return out({ok:true,ignored:true});
-   const refund=await env.DB.prepare("SELECT id,provider_refund_id,status FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).first();
+   const refundRows=await env.DB.prepare("SELECT id,provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).all();
+   const refund=refundRows?.results?.length===1?refundRows.results[0]:null;
    try{await env.DB.prepare("INSERT INTO payment_webhook_events(id,provider,event_id,event_type,payment_id,payload_json) VALUES(?, 'razorpay',?,?,?,?)").bind(uid("evt"),eventId,event,payment.id,JSON.stringify({event,refund_id:refundEntity.id,payment_id:refundEntity.payment_id,amount:refundEntity.amount??null,currency:refundEntity.currency??null})).run();}
    catch(e){if(String(e.message||"").includes("UNIQUE"))return out({ok:true,duplicate:true});throw e;}
    if(!refund)return out({ok:true,ignored:true,reason:"No CSA refund request exists for this payment."});
-   const amountMatches=Number(refundEntity.amount)===Number(payment.amount_minor);
-   const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
+   const amountMatches=Number(refundEntity.amount)===Number(refund.amount_minor)&&Number(refund.amount_minor)===Number(payment.amount_minor);
+   const currencyMatches=String(refundEntity.currency||"").toUpperCase()===String(refund.currency||"").toUpperCase()&&String(refund.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
+   const sourceMatches=refund.editor_id===payment.user_id&&refund.project_id===payment.project_id;
    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
-   if(!amountMatches||!currencyMatches||!refundIdMatches){
-    const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:payment.amount_minor,expected_currency:payment.currency,refund_id_conflict:!refundIdMatches};
-    await env.DB.prepare("UPDATE editor_deposit_refunds SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(JSON.stringify(detail).slice(0,3000),payment.id).run();
+   if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
+    const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
+    await env.DB.prepare("UPDATE editor_deposit_refunds SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id,payment.id).run();
     await log(env,payment.user_id,"editor_deposit_refund_unknown","deposit_refund",payment.id,detail);
     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
    }
@@ -1804,18 +1806,19 @@ async function handle(req,env){
    const refundResponse=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
    // A late created/failed notification must never roll back a refund already confirmed as processed.
    // A failed provider refund is also terminal unless Finance creates a new, separately reconciled request.
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=? AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(refundEntity.id,status,status,refundResponse,payment.id,refundEntity.id,refundEntity.id,refundEntity.id).run();
-   const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).first();
-   if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id){
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=? AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=? AND other.id<>editor_deposit_refunds.id) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=?)").bind(refundEntity.id,status,status,refundResponse,refund.id,payment.id,refundEntity.id,refundEntity.id,refundEntity.id).run();
+   const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refund.id,payment.id).first();
+   if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id||Number(persistedRefund.amount_minor)!==Number(payment.amount_minor)||String(persistedRefund.currency||"").toUpperCase()!==String(payment.currency||"").toUpperCase()||persistedRefund.editor_id!==payment.user_id||persistedRefund.project_id!==payment.project_id){
     const detail={event,received_refund_id:refundEntity.id,persisted_refund_id:persistedRefund?.provider_refund_id||null,reason:"Refund identity changed during webhook reconciliation."};
     await log(env,payment.user_id,"editor_deposit_refund_conflict","deposit_refund",payment.id,detail);
     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund identity conflict requires Finance reconciliation."});
    }
    const finalStatus=persistedRefund.status;
    if(finalStatus==="processed"){
-    await env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id).run();
-    const ledger=await env.DB.prepare("SELECT amount_minor,currency,editor_id,project_id,offer_id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first();
-    if(!ledger||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
+    await env.DB.prepare("INSERT INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) SELECT ?,?,?,?,?, 'deposit_refunded', ?, ?, ?, ? WHERE NOT EXISTS(SELECT 1 FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_released','deposit_refunded'))").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id,payment.id).run();
+    const ledgerRows=await env.DB.prepare("SELECT id,amount_minor,currency,editor_id,project_id,offer_id,COUNT(*) OVER() AS records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(payment.id).all();
+    const ledger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
+    if(!ledger||Number(ledger.records)!==1||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
      await log(env,payment.user_id,"editor_deposit_refund_ledger_conflict","deposit_refund",payment.id,{provider_refund_id:refundEntity.id});
      return bad("Refund is processed by Razorpay but the deposit refund ledger needs Finance reconciliation.",409,"webhook_refund_ledger_conflict");
     }
