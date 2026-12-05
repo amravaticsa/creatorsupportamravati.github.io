@@ -238,7 +238,7 @@ test("Finance reconciliation detects client refund webhook events attached to an
 test("Finance reconciliation detects editor deposit refund webhook payment identity mismatches", () => {
   assert.ok(source.includes("editor_refund_webhook_payment_mismatches:rows[15]"));
   assert.ok(source.includes("FROM editor_deposit_refunds r JOIN payment_webhook_events e"));
-  assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.created_at DESC LIMIT 100"));
+  assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
 test("Exact duplicate payment capture webhooks can recover interrupted settlement without accepting payload conflicts", () => {
