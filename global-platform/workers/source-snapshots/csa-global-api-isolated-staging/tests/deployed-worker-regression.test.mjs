@@ -188,6 +188,7 @@ test("Finance reconciliation detects duplicate provider refund IDs and payment s
   assert.ok(source.includes("GROUP BY provider_refund_id HAVING COUNT(*)>1"));
   assert.ok(source.includes("client_payment_refund_status_mismatches:rows[10]"));
   assert.ok(source.includes("expected_payment_status"));
+  assert.ok(source.includes("FROM payments p LEFT JOIN client_refund_requests r ON r.payment_id=p.id WHERE p.payment_type IN ('client_advance','client_balance')"));
   assert.ok(source.includes("HAVING payment_status!=expected_payment_status"));
   assert.ok(source.includes('read_only:true,note:"This is a read-only reconciliation view.'));
 });
