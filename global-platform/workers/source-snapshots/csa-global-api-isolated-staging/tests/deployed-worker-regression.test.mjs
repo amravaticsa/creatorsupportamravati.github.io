@@ -97,7 +97,7 @@ test("Editor deposit refund API treats ambiguous provider responses as unknown, 
   assert.ok(source.includes('const uncertain=response.status===409||response.status>=500'));
   assert.ok(source.includes('const next=uncertain?"unknown":"failed"'));
   assert.ok(source.includes("idempotency_key:idempotencyKey"));
-  assert.ok(source.includes('status=? AND status=\'requesting\''));
+  assert.ok(source.includes("WHERE id=? AND status='requesting'"));
 });
 
 test("Editor deposit refund API verifies persisted provider identity and refund amount", () => {
