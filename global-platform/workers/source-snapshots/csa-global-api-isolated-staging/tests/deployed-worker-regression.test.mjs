@@ -190,10 +190,10 @@ test("Finance reconciliation detects duplicate provider refund IDs and payment s
 
 test("Finance reconciliation verifies editor deposit refund records against payment and refund ledger", () => {
   assert.ok(source.includes("editor_deposit_refund_ledger_mismatches:rows[11]"));
-  assert.ok(source.includes("r.status='processed' AND (p.status!='refunded' OR COUNT(d.id)!=1"));
+  assert.ok(source.includes("r.status='processed' AND (p.status!='refunded' OR refund_ledger_rows!=1"));
   assert.ok(source.includes("r.editor_id!=p.user_id"));
   assert.ok(source.includes("r.project_id!=p.project_id"));
-  assert.ok(source.includes("COUNT(d.id)>1"));
+  assert.ok(source.includes("refund_ledger_rows>1"));
 });
 
 test("Editor deposit refund webhook and reconciliation reject a release ledger coexisting with a refund", () => {
