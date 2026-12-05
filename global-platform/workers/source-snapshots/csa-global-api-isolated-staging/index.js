@@ -1221,8 +1221,9 @@ async function handle(req,env){
    env.DB.prepare("UPDATE client_revision_requests SET status='completed',resolved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE project_id=? AND status IN ('open','in_progress') AND EXISTS(SELECT 1 FROM projects WHERE id=? AND status='completed')").bind(project.id,project.id)
   ]);
   if(Number(approvalResults?.[0]?.meta?.changes||0)!==1||Number(approvalResults?.[1]?.meta?.changes||0)!==1)return bad("The project approval state changed before all workflow records could be updated. Refresh the project.",409,"client_approval_conflict");
-  const payout=await env.DB.prepare("SELECT id,amount_minor,currency,status FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  const payout=await env.DB.prepare("SELECT id,offer_id,project_id,editor_id,amount_minor,currency,status FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
   if(!payout)return bad("Project approval succeeded but payout creation needs Finance reconciliation.",500,"payout_creation_failed");
+  if(payout.project_id!==project.id||payout.editor_id!==latest.editor_id||payout.offer_id!==latest.offer_id||Number(payout.amount_minor)!==Number(latest.proposed_fee_minor)||payout.currency!==latest.fee_currency)return bad("Project approval succeeded but the payout record does not match the approved editor fee. Finance reconciliation is required.",500,"payout_record_mismatch");
   await log(env,a.id,"client_project_approved","project",project.id,{quote_id:quote.id,assignment_id:latest.assignment_id,payout_id:payout.id,paid_minor:paid});
   if(!existingPayout)await log(env,a.id,"editor_payout_created","editor_payout",payout.id,{offer_id:latest.offer_id,amount_minor:payout.amount_minor,currency:payout.currency});
   return out({ok:true,status:"completed",project_code:project.public_project_code,payout_id:payout.id,payout_amount_minor:payout.amount_minor,currency:payout.currency,payout_status:payout.status,payment_status:"paid"});
