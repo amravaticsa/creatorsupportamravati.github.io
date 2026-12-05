@@ -31,3 +31,11 @@ test("Finance payout approval and paid confirmation use compare-and-set guards",
   assert.ok(source.includes("WHERE id=? AND status='approved'"));
   assert.ok(source.includes("payout_state_conflict"));
 });
+
+test("Idempotent payout creation verifies the existing payout against the accepted offer", () => {
+  assert.ok(source.includes("existing.project_id!==eligible.project_id"));
+  assert.ok(source.includes("existing.editor_id!==eligible.editor_id"));
+  assert.ok(source.includes("Number(existing.amount_minor)!==Number(eligible.amount_minor)"));
+  assert.ok(source.includes('existing.currency!==eligible.currency'));
+  assert.ok(source.includes("Existing payout does not match the currently accepted offer"));
+});
