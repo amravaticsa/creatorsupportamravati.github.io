@@ -1719,14 +1719,30 @@ async function handle(req,env){
     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
    }
    const status=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"pending";
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=?,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=?").bind(refundEntity.id,status,JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000),payment.id).run();
-   if(status==="processed"){
-    const existing=await env.DB.prepare("SELECT id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first();
-    if(!existing)await env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id).run();
-    await env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payment.id).run();
+   const refundResponse=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
+   // A late created/failed notification must never roll back a refund already confirmed as processed.
+   // A failed provider refund is also terminal unless Finance creates a new, separately reconciled request.
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE payment_id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)").bind(refundEntity.id,status,status,refundResponse,payment.id,refundEntity.id).run();
+   const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status FROM editor_deposit_refunds WHERE payment_id=?").bind(payment.id).first();
+   if(!persistedRefund||persistedRefund.provider_refund_id!==refundEntity.id){
+    const detail={event,received_refund_id:refundEntity.id,persisted_refund_id:persistedRefund?.provider_refund_id||null,reason:"Refund identity changed during webhook reconciliation."};
+    await log(env,payment.user_id,"editor_deposit_refund_conflict","deposit_refund",payment.id,detail);
+    return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund identity conflict requires Finance reconciliation."});
    }
-   await log(env,payment.user_id,"editor_deposit_refund_"+status,"deposit_refund",payment.id,{provider_refund_id:refundEntity.id,amount_minor:refundEntity.amount,currency:refundEntity.currency});
-   return out({ok:true,processed:true,refund_status:status});
+   const finalStatus=persistedRefund.status;
+   if(finalStatus==="processed"){
+    await env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full Razorpay refund processed: "+refundEntity.id,payment.user_id).run();
+    const ledger=await env.DB.prepare("SELECT amount_minor,currency,editor_id,project_id,offer_id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first();
+    if(!ledger||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
+     await log(env,payment.user_id,"editor_deposit_refund_ledger_conflict","deposit_refund",payment.id,{provider_refund_id:refundEntity.id});
+     return bad("Refund is processed by Razorpay but the deposit refund ledger needs Finance reconciliation.",409,"webhook_refund_ledger_conflict");
+    }
+    await env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','refunded')").bind(payment.id).run();
+    const persistedPayment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(payment.id).first();
+    if(persistedPayment?.status!=="refunded")return bad("Refund is processed but the payment status needs Finance reconciliation.",409,"webhook_refund_payment_conflict");
+   }
+   await log(env,payment.user_id,"editor_deposit_refund_"+finalStatus,"deposit_refund",payment.id,{provider_refund_id:refundEntity.id,amount_minor:refundEntity.amount,currency:refundEntity.currency});
+   return out({ok:true,processed:true,refund_status:finalStatus});
   }
   const entity=body.payload?.payment?.entity||body.payload?.order?.entity,orderId=entity?.order_id||entity?.id;
   if(!orderId)return out({ok:true,ignored:true});
