@@ -210,3 +210,10 @@ test("Finance reconciliation detects provider refund IDs reused across client an
   assert.ok(source.includes("COUNT(DISTINCT c.id) AS client_refund_records"));
   assert.ok(source.includes("COUNT(DISTINCT d.id) AS editor_refund_records"));
 });
+
+test("Finance reconciliation detects a Razorpay refund webhook ID reused across different payments", () => {
+  assert.ok(source.includes("refund_webhook_ids_reused_across_payments:rows[18]"));
+  assert.ok(source.includes("COUNT(DISTINCT e.payment_id) AS payment_records"));
+  assert.ok(source.includes("HAVING COUNT(DISTINCT e.payment_id)>1"));
+  assert.ok(source.includes("GROUP BY json_extract(e.payload_json,'$.refund_id')"));
+});
