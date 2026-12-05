@@ -243,6 +243,12 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Razorpay client checkout blocks new orders when existing quote payments exceed total", () => {
+  assert.ok(source.includes('if(paid>Number(quote.total_amount_minor))'));
+  assert.ok(source.includes('Finance reconciliation is required before another checkout.'));
+  assert.ok(source.includes('quote_payment_overpayment'));
+});
+
 test("Razorpay client payment verification rejects aggregate overpayment before updating quote summary", () => {
   assert.ok(source.includes('if(Number(paidRow?.paid||0)>Number(quote.total_amount_minor))'));
   assert.ok(source.includes('quote_payment_overpayment'));
