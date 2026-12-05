@@ -1908,9 +1908,11 @@ async function handle(req,env){
      env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_locked',?,?,?,?)").bind(uid("dep"),record.user_id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Locked to project pending CSA release/refund decision",record.user_id),
      env.DB.prepare("UPDATE project_offers SET status='ready_for_assignment' WHERE id=? AND status='deposit_pending'").bind(record.offer_id)
     ]);
-    const counts=await env.DB.prepare("SELECT COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).first();
+    const ledgerRows=await env.DB.prepare("SELECT editor_id,project_id,offer_id,entry_type,amount_minor,currency FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).all();
+    const entries=ledgerRows?.results||[];
+    const exactEntry=(type)=>entries.filter(row=>row.entry_type===type&&row.editor_id===record.user_id&&row.project_id===record.project_id&&row.offer_id===record.offer_id&&Number(row.amount_minor)===Number(record.amount_minor)&&String(row.currency||"").toUpperCase()===String(record.currency||"").toUpperCase()).length===1;
     const offerState=await env.DB.prepare("SELECT status FROM project_offers WHERE id=?").bind(record.offer_id).first();
-    if(Number(counts?.n||0)!==2||!["ready_for_assignment","assigned","accepted"].includes(offerState?.status))return bad("Deposit is captured but its ledger or offer transition needs Finance reconciliation.",409,"webhook_deposit_ledger_conflict");
+    if(entries.length!==2||!exactEntry("deposit_received")||!exactEntry("deposit_locked")||!["ready_for_assignment","assigned","accepted"].includes(offerState?.status))return bad("Deposit is captured but its exact ledger entries or offer transition need Finance reconciliation.",409,"webhook_deposit_ledger_conflict");
    }else if(record.quote_id&&["client_advance","client_balance"].includes(record.payment_type)){
     const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor,client_id FROM client_quotes WHERE id=?").bind(record.quote_id).first();
     if(!quote)return bad("Captured payment references a missing client quotation. Finance reconciliation is required.",409,"webhook_quote_missing");
