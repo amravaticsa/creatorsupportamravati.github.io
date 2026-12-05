@@ -1805,18 +1805,14 @@ async function handle(req,env){
     const finalStatus=persistedRefund.status;
     if(finalStatus==="processed"){
      const paymentUpdate=await env.DB.prepare("UPDATE payments SET status=CASE WHEN (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')>=amount_minor THEN 'refunded' ELSE 'partially_refunded' END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded') AND (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')<=amount_minor").bind(clientPayment.id,clientPayment.id,clientPayment.id).run();
-     const [savedPayment,totals]=await Promise.all([
-      env.DB.prepare("SELECT status,amount_minor FROM payments WHERE id=?").bind(clientPayment.id).first(),
-      env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(clientPayment.id).first()
-     ]);
-     const processedTotal=Number(totals?.total||0);
+     const savedPayment=await env.DB.prepare("SELECT status,amount_minor,(SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=payments.id AND status='processed') AS processed_total_minor FROM payments WHERE id=?").bind(clientPayment.id).first();
+     const processedTotal=Number(savedPayment?.processed_total_minor||0);
      if(processedTotal>Number(savedPayment?.amount_minor||clientPayment.amount_minor)){
       await log(env,clientPayment.user_id,"client_refund_over_refund_webhook","client_refund",refund.id,{payment_id:clientPayment.id,provider_refund_id:refundEntity.id,processed_refund_total_minor:processedTotal,payment_amount_minor:savedPayment?.amount_minor??clientPayment.amount_minor});
-      return bad("Provider refund events exceed the original payment amount. Payment status was not advanced; Finance reconciliation is required.",409,"client_refund_over_refunded");
+      return bad("Provider refund events exceed the original payment amount. Finance reconciliation is required.",409,"client_refund_over_refunded");
      }
-     const expected=processedTotal>=Number(savedPayment?.amount_minor||clientPayment.amount_minor)?"refunded":"partially_refunded";
-     if(!paymentUpdate?.meta?.changes||savedPayment?.status!==expected){
-      await log(env,clientPayment.user_id,"client_refund_payment_conflict","client_refund",refund.id,{expected_status:expected,persisted_status:savedPayment?.status||null,processed_refund_total_minor:processedTotal});
+     if(!paymentUpdate?.meta?.changes||!savedPayment||!["partially_refunded","refunded"].includes(savedPayment.status)){
+      await log(env,clientPayment.user_id,"client_refund_payment_conflict","client_refund",refund.id,{persisted_status:savedPayment?.status||null,processed_refund_total_minor:processedTotal});
       return bad("Client refund was processed but payment totals need Finance reconciliation.",409,"client_refund_payment_conflict");
      }
     }
