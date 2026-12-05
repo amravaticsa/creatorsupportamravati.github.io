@@ -237,3 +237,15 @@ test("Finance reconciliation detects duplicate editor payout payment records for
   assert.ok(source.includes("duplicate_editor_payout_payment_records:rows[21]"));
   assert.ok(source.includes("GROUP BY offer_id HAVING COUNT(*)>1"));
 });
+
+test("Finance reconciliation detects reused normalized editor payout bank references", () => {
+  assert.ok(source.includes("duplicate_editor_payout_bank_references:rows[22]"));
+  assert.ok(source.includes("LOWER(TRIM(payment_reference))"));
+  assert.ok(source.includes("GROUP BY LOWER(TRIM(payment_reference)) HAVING COUNT(*)>1"));
+});
+
+test("Finance reconciliation detects reused manual bank transfer references across payment records", () => {
+  assert.ok(source.includes("reused_manual_bank_transfer_references:rows[23]"));
+  assert.ok(source.includes("provider='manual_bank_transfer'"));
+  assert.ok(source.includes("GROUP BY provider_payment_id HAVING COUNT(*)>1"));
+});
