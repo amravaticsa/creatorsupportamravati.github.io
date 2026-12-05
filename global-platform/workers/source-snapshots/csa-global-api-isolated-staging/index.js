@@ -1210,7 +1210,8 @@ async function handle(req,env){
   }
   if(quote.currency!==latest.fee_currency||Number(quote.base_cost_minor)!==Number(latest.proposed_fee_minor))return bad("Editor fee does not match the accepted client quotation base cost. Finance must reconcile this before approval.",409,"payout_amount_mismatch");
   await env.DB.prepare("UPDATE client_quotes SET payment_status='paid',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(quote.id).run();
-  const existingPayout=await env.DB.prepare("SELECT id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  const existingPayout=await env.DB.prepare("SELECT id,project_id,editor_id,status,amount_minor,currency FROM editor_payouts WHERE offer_id=?").bind(latest.offer_id).first();
+  if(existingPayout&&(existingPayout.project_id!==project.id||existingPayout.editor_id!==latest.editor_id||Number(existingPayout.amount_minor)!==Number(latest.proposed_fee_minor)||existingPayout.currency!==latest.fee_currency))return bad("An existing payout does not match the approved project and editor fee. Finance reconciliation is required.",409,"payout_record_mismatch");
   if(existingPayout?.status==="cancelled")return bad("The payout for this offer was cancelled; Finance must review before completing the project.",409,"payout_cancelled");
   const payoutId=existingPayout?.id||uid("pyo");
   const approvalResults=await env.DB.batch([
