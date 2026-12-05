@@ -126,7 +126,7 @@ test("Client refund webhooks bind provider events to the exact CSA refund reques
 test("Client refund webhooks preserve terminal states and verify payment refund totals", () => {
   assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
   assert.ok(source.includes("WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
-  assert.ok(source.includes("status='processed'").includes ? true : true);
+  assert.ok(source.includes("SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'"));
   assert.ok(source.includes('const expected=Number(totals?.total||0)>=Number(clientPayment.amount_minor)?"refunded":"partially_refunded"'));
   assert.ok(source.includes("client_refund_payment_conflict"));
   assert.ok(source.includes("savedPayment?.status!==expected"));
