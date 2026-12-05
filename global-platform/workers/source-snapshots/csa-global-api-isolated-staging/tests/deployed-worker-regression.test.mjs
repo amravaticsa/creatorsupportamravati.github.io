@@ -396,6 +396,10 @@ test("Manual client refund settlement verifies persisted refund identity and exa
   assert.ok(block.includes("savedRefund.provider_refund_id!==providerRefundId"));
   assert.ok(block.includes("Number(totals?.total||0)>Number(current.payment_amount_minor)"));
   assert.ok(block.includes("payment?.status!==expectedPaymentStatus"));
+  assert.ok(block.includes("const verifyExistingSettlement=async()=>"));
+  assert.ok(block.includes("return await verifyExistingSettlement()"));
+  assert.ok(block.includes("Number(providerIdConflicts?.conflicts||0)===0"));
+  assert.ok(block.includes("FROM editor_deposit_refunds WHERE provider_refund_id=?"));
   assert.ok(block.indexOf("refund_settlement_readback_failed") < block.indexOf('await log(env,null,"client_refund_processed"'));
 });
 
