@@ -265,3 +265,9 @@ test("Editor payout settlement normalizes provider references for duplicate dete
   assert.ok(source.includes("String(payout.payment_reference||\"\").trim().toLowerCase()===paymentReference.trim().toLowerCase()"));
   assert.ok(source.includes("LOWER(TRIM(existing.provider_payment_id))=LOWER(TRIM(?))"));
 });
+
+test("Legacy editor payout mark-paid route is disabled unless it uses verified payment-ledger settlement", () => {
+  assert.ok(source.includes("legacy_payout_settlement_disabled"));
+  assert.ok(source.includes("This legacy mark-paid route is disabled because it does not create and verify the matching payment ledger record."));
+  assert.ok(source.includes('const payoutAction=p.match(/^\\/v1\\/admin\\/finance\\/editor-payouts\\/([\\w-]+)\\/(approve|mark-paid)$/)'));
+});
