@@ -252,10 +252,16 @@ test("Finance reconciliation detects reused manual bank transfer references acro
 
 test("Editor payout settlement rechecks normalized bank-reference uniqueness inside the atomic state claim", () => {
   assert.ok(source.includes("other.id<>editor_payouts.id AND other.status='paid' AND LOWER(TRIM(other.payment_reference))=LOWER(TRIM(?))"));
-  assert.ok(source.includes("existing.provider_payment_id=? OR existing.idempotency_key='editor-payout:'||editor_payouts.id"));
+  assert.ok(source.includes("LOWER(TRIM(existing.provider_payment_id))=LOWER(TRIM(?)) OR existing.idempotency_key='editor-payout:'||editor_payouts.id"));
 });
 
 test("Editor payout payment insertion is idempotency-key guarded in the settlement batch", () => {
   assert.ok(source.includes("existing.idempotency_key='editor-payout:'||editor_payouts.id"));
   assert.ok(source.includes("WHERE id=? AND status='paid' AND payment_reference=? AND NOT EXISTS"));
+});
+
+test("Editor payout settlement normalizes provider references for duplicate detection and idempotent retries", () => {
+  assert.ok(source.includes("LOWER(TRIM(provider_payment_id))=LOWER(TRIM(?))"));
+  assert.ok(source.includes("String(payout.payment_reference||\"\").trim().toLowerCase()===paymentReference.trim().toLowerCase()"));
+  assert.ok(source.includes("LOWER(TRIM(existing.provider_payment_id))=LOWER(TRIM(?))"));
 });
