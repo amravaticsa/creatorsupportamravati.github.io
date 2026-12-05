@@ -1737,16 +1737,31 @@ async function handle(req,env){
   if(event==="payment.captured"){
    const pid=entity.id||record.provider_payment_id;
    if(!pid||entity.status!=="captured"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())return bad("Captured webhook amount or currency mismatch.",409);
-   await env.DB.prepare("UPDATE payments SET provider_payment_id=COALESCE(provider_payment_id,?),status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(pid,record.id).run();
+   if(record.status==="succeeded"&&record.provider_payment_id!==pid)return bad("A different captured payment is already recorded for this order. Finance reconciliation is required.",409,"webhook_payment_conflict");
+   if(record.status!=="succeeded"){
+    const settled=await env.DB.prepare("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded' AND (provider_payment_id IS NULL OR provider_payment_id=?)").bind(pid,record.id,pid).run();
+    if(Number(settled.meta?.changes||0)!==1){
+     const latest=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+     if(latest?.status!=="succeeded"||latest.provider_payment_id!==pid)return bad("Webhook payment settlement raced with another payment. Reconcile the provider record.",409,"webhook_payment_conflict");
+    }
+   }
+   const persisted=await env.DB.prepare("SELECT status,provider_payment_id FROM payments WHERE id=?").bind(record.id).first();
+   if(persisted?.status!=="succeeded"||persisted.provider_payment_id!==pid)return bad("Captured webhook could not be confirmed in the CSA payment ledger.",409,"webhook_payment_ledger_conflict");
    if(record.payment_type==="editor_security_deposit"){
-    await env.DB.batch([
+    const ledger=await env.DB.batch([
      env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_received',?,?,?,?)").bind(uid("dep"),record.user_id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Razorpay webhook captured payment",record.user_id),
      env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_locked',?,?,?,?)").bind(uid("dep"),record.user_id,record.project_id,record.offer_id,record.id,record.amount_minor,record.currency,"Locked to project pending CSA release/refund decision",record.user_id),
      env.DB.prepare("UPDATE project_offers SET status='ready_for_assignment' WHERE id=? AND status='deposit_pending'").bind(record.offer_id)
     ]);
+    const counts=await env.DB.prepare("SELECT COUNT(*) AS n FROM deposit_ledger WHERE payment_id=? AND entry_type IN ('deposit_received','deposit_locked')").bind(record.id).first();
+    const offerState=await env.DB.prepare("SELECT status FROM project_offers WHERE id=?").bind(record.offer_id).first();
+    if(Number(counts?.n||0)!==2||!["ready_for_assignment","assigned","accepted"].includes(offerState?.status))return bad("Deposit is captured but its ledger or offer transition needs Finance reconciliation.",409,"webhook_deposit_ledger_conflict");
    }else if(record.quote_id&&["client_advance","client_balance"].includes(record.payment_type)){
-    const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor FROM client_quotes WHERE id=?").bind(record.quote_id).first();
-    if(quote)await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(Number(paid?.total||0)>=quote.total_amount_minor?"paid":"partial",record.quote_id).run();
+    const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor,client_id FROM client_quotes WHERE id=?").bind(record.quote_id).first();
+    if(!quote)return bad("Captured payment references a missing client quotation. Finance reconciliation is required.",409,"webhook_quote_missing");
+    const paymentStatus=Number(paid?.total||0)>=quote.total_amount_minor?"paid":"partial";
+    const updated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,quote.client_id).run();
+    if(Number(updated.meta?.changes||0)!==1)return bad("Captured payment is recorded but the quotation summary needs reconciliation.",409,"webhook_quote_summary_conflict");
    }
   }else if(event==="payment.failed"){
    await env.DB.prepare("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(record.id).run();
