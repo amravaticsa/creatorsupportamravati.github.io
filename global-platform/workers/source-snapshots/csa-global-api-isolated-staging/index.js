@@ -431,9 +431,17 @@ async function handle(req,env){
     ]);
    }catch(error){return bad("Settlement could not be recorded. Check that the provider refund ID has not been used on another request.",409,"refund_settlement_conflict");}
    if(!results?.[0]?.meta?.changes)return bad("Refund was changed concurrently or the remaining refundable balance is insufficient.",409,"refund_settlement_conflict");
+   const [savedRefund,totals]=await Promise.all([
+    env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+    env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(current.payment_id).first()
+   ]);
+   const expectedPaymentStatus=Number(totals?.total||0)>=Number(current.payment_amount_minor)?"refunded":"partially_refunded";
    const payment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first();
+   if(!savedRefund||savedRefund.status!=="processed"||savedRefund.provider_refund_id!==providerRefundId||Number(savedRefund.amount_minor)!==Number(current.amount_minor)||savedRefund.currency!==current.currency||Number(totals?.total||0)>Number(current.payment_amount_minor)||payment?.status!==expectedPaymentStatus){
+    return bad("Refund settlement was recorded but its persisted refund and payment totals failed readback verification. Finance reconciliation is required.",409,"refund_settlement_readback_failed");
+   }
    await log(env,null,"client_refund_processed","client_refund",refundId,{payment_id:current.payment_id,amount_minor:current.amount_minor,currency:current.currency,provider_refund_id:providerRefundId,settlement_reference:settlementReference,actor_admin_id:actorId,actor_email:actorEmail,manual_confirmation:true});
-   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment?.status||null,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
+   return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,manual_confirmation:true,provider_refund_started:false});
   }
   const results=await env.DB.batch([
    env.DB.prepare("SELECT status,currency,COUNT(*) AS records,COALESCE(SUM(amount_minor),0) AS amount_minor FROM client_refund_requests GROUP BY status,currency ORDER BY currency,status"),
