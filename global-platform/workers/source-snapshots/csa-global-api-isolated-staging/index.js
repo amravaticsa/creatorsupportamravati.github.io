@@ -442,7 +442,23 @@ async function handle(req,env){
    if(!refundId||providerRefundId.length<3||!settlementReference||actor.confirm_provider_processed!==true)return bad("Refund ID, provider refund ID, settlement reference and explicit provider-completion confirmation are required.");
    const current=await env.DB.prepare("SELECT r.id,r.payment_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,p.amount_minor AS payment_amount_minor,p.status AS payment_status,p.provider,p.provider_payment_id FROM client_refund_requests r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(refundId).first();
    if(!current)return bad("Client refund request not found.",404);
-   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+   const verifyExistingSettlement=async()=>{
+    const [savedRefund,totals,payment,providerIdConflicts]=await Promise.all([
+     env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+     env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT status,amount_minor FROM payments WHERE id=?").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT (SELECT COUNT(*) FROM client_refund_requests WHERE provider_refund_id=? AND id<>?)+(SELECT COUNT(*) FROM editor_deposit_refunds WHERE provider_refund_id=?) AS conflicts").bind(providerRefundId,refundId,providerRefundId).first()
+    ]);
+    const total=Number(totals?.total||0),paymentAmount=Number(payment?.amount_minor||0);
+    const expectedPaymentStatus=total>=paymentAmount?"refunded":"partially_refunded";
+    const valid=Number(providerIdConflicts?.conflicts||0)===0&&!!savedRefund&&savedRefund.status==="processed"&&savedRefund.provider_refund_id===providerRefundId&&Number(savedRefund.amount_minor)===Number(current.amount_minor)&&savedRefund.currency===current.currency&&total<=paymentAmount&&payment?.status===expectedPaymentStatus;
+    if(!valid){
+     await log(env,null,"client_refund_settlement_readback_failed","client_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,processed_refund_total_minor:total,provider_id_conflicts:Number(providerIdConflicts?.conflicts||0)});
+     return bad("Previously recorded Client refund does not pass exact refund, payment total and provider identity verification. Finance reconciliation is required.",409,"refund_settlement_readback_failed");
+    }
+    return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,idempotent:true});
+   };
+   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
    if(!["approved","processing","unknown","failed"].includes(current.status))return bad("Only approved, processing, unknown or failed refunds can be recorded as externally settled.",409,"refund_not_settleable");
    if(current.provider_refund_id&&current.provider_refund_id!==providerRefundId)return bad("A different provider refund ID is already recorded for this request.",409,"refund_provider_id_conflict");
    if(!["succeeded","partially_refunded"].includes(current.payment_status)||!current.provider_payment_id)return bad("The original payment is not verified and eligible for settlement.",409,"payment_not_settleable");
