@@ -1916,6 +1916,8 @@ async function handle(req,env){
    }else if(record.quote_id&&["client_advance","client_balance"].includes(record.payment_type)){
     const paid=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM payments WHERE quote_id=? AND payment_type IN ('client_advance','client_balance') AND status='succeeded'").bind(record.quote_id).first(),quote=await env.DB.prepare("SELECT total_amount_minor,client_id FROM client_quotes WHERE id=?").bind(record.quote_id).first();
     if(!quote)return bad("Captured payment references a missing client quotation. Finance reconciliation is required.",409,"webhook_quote_missing");
+    if(quote.client_id!==record.user_id)return bad("Captured payment client does not match the quotation owner.",409,"webhook_quote_client_mismatch");
+    if(Number(paid?.total||0)>Number(quote.total_amount_minor))return bad("Captured client payments exceed the quotation total. Finance reconciliation is required.",409,"webhook_quote_overpayment");
     const paymentStatus=Number(paid?.total||0)>=quote.total_amount_minor?"paid":"partial";
     const updated=await env.DB.prepare("UPDATE client_quotes SET payment_status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=?").bind(paymentStatus,record.quote_id,quote.client_id).run();
     if(Number(updated.meta?.changes||0)!==1)return bad("Captured payment is recorded but the quotation summary needs reconciliation.",409,"webhook_quote_summary_conflict");
