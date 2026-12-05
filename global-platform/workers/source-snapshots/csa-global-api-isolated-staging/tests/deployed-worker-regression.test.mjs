@@ -296,6 +296,17 @@ test("Client refund processing serializes requests per payment and enforces rema
   assert.ok(lock.includes("amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>client_refund_requests.id),0) FROM payments p WHERE p.id=client_refund_requests.payment_id)"));
 });
 
+test("Manual client refund settlement verifies persisted refund identity and exact payment aggregate before audit success", () => {
+  const start = source.indexOf('if(actor.action==="record_client_refund_settlement")');
+  const end = source.indexOf('if(actor.action==="record_editor_payout_paid")', start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes("refund_settlement_readback_failed"));
+  assert.ok(block.includes("savedRefund.provider_refund_id!==providerRefundId"));
+  assert.ok(block.includes("Number(totals?.total||0)>Number(current.payment_amount_minor)"));
+  assert.ok(block.includes("payment?.status!==expectedPaymentStatus"));
+  assert.ok(block.indexOf("refund_settlement_readback_failed") < block.indexOf('await log(env,null,"client_refund_processed"'));
+});
+
 test("Client refunds and editor payout settlement mutually exclude concurrent processing", () => {
   const payoutStart = source.indexOf('if(actor.action==="record_editor_payout_paid")');
   const refundStart = source.indexOf("const lock=await env.DB.prepare(\"UPDATE client_refund_requests SET status='processing'");
