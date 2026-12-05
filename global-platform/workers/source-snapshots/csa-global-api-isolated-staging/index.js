@@ -2113,9 +2113,13 @@ async function handle(req,env){
    return bad("Razorpay response mismatch. Refund status is unknown and needs reconciliation.",502,"refund_response_mismatch");
   }
   const next=payload.status==="processed"?"processed":payload.status==="failed"?"failed":"processing";
-  await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status=?,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('processed','failed','rejected','cancelled') AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(payload.id,next,JSON.stringify(payload).slice(0,3000),next,refund.id,payload.id,payload.id).run();
-  const finalRefund=await env.DB.prepare("SELECT status FROM client_refund_requests WHERE id=?").bind(refund.id).first();
-  const finalStatus=finalRefund?.status||next;
+  await env.DB.prepare("UPDATE client_refund_requests SET provider_refund_id=?,status=?,provider_response_json=?,processed_at=CASE WHEN ?='processed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE processed_at END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('processed','failed','rejected','cancelled') AND (provider_refund_id IS NULL OR provider_refund_id=?) AND NOT EXISTS(SELECT 1 FROM client_refund_requests other WHERE other.provider_refund_id=? AND other.id<>client_refund_requests.id) AND NOT EXISTS(SELECT 1 FROM editor_deposit_refunds other WHERE other.provider_refund_id=?)").bind(payload.id,next,JSON.stringify(payload).slice(0,3000),next,refund.id,payload.id,payload.id,payload.id).run();
+  const finalRefund=await env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refund.id,refund.payment_id).first();
+  if(!finalRefund||finalRefund.provider_refund_id!==payload.id||Number(finalRefund.amount_minor)!==Number(refund.amount_minor)||String(finalRefund.currency||"").toUpperCase()!==String(refund.currency||"").toUpperCase()){
+   await log(env,a.id,"client_refund_persistence_conflict","client_refund",refund.id,{payment_id:refund.payment_id,received_provider_refund_id:payload.id,persisted_provider_refund_id:finalRefund?.provider_refund_id||null});
+   return bad("Razorpay accepted the refund but CSA could not verify the exact persisted refund identity, amount and currency. Finance reconciliation is required.",409,"client_refund_persistence_conflict");
+  }
+  const finalStatus=finalRefund.status;
   if(finalStatus==="processed"){
    const totals=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(refund.payment_id).first();
    const expectedPaymentStatus=Number(totals?.total||0)>=Number(refund.payment_amount_minor)?"refunded":"partially_refunded";
