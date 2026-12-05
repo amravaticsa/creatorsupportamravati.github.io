@@ -249,3 +249,13 @@ test("Finance reconciliation detects reused manual bank transfer references acro
   assert.ok(source.includes("provider='manual_bank_transfer'"));
   assert.ok(source.includes("GROUP BY provider_payment_id HAVING COUNT(*)>1"));
 });
+
+test("Editor payout settlement rechecks normalized bank-reference uniqueness inside the atomic state claim", () => {
+  assert.ok(source.includes("other.id<>editor_payouts.id AND other.status='paid' AND LOWER(TRIM(other.payment_reference))=LOWER(TRIM(?))"));
+  assert.ok(source.includes("existing.provider_payment_id=? AND existing.idempotency_key!='editor-payout:'||editor_payouts.id"));
+});
+
+test("Editor payout payment insertion is idempotency-key guarded in the settlement batch", () => {
+  assert.ok(source.includes("existing.idempotency_key='editor-payout:'||editor_payouts.id"));
+  assert.ok(source.includes("WHERE id=? AND status='paid' AND payment_reference=? AND NOT EXISTS"));
+});
