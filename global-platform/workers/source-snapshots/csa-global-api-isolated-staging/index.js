@@ -309,7 +309,21 @@ async function handle(req,env){
    if(!refundId||providerRefundId.length<3||!settlementReference||actor.confirm_provider_processed!==true)return bad("Refund ID, provider refund ID, settlement reference and explicit provider-completion confirmation are required.");
    const current=await env.DB.prepare("SELECT r.id,r.payment_id,r.editor_id,r.project_id,r.amount_minor,r.currency,r.status,r.provider_refund_id,p.offer_id,p.status AS payment_status,p.provider,p.provider_payment_id FROM editor_deposit_refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=?").bind(refundId).first();
    if(!current)return bad("Editor deposit refund request not found.",404);
-   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+   const verifyExistingSettlement=async()=>{
+    const [savedRefund,payment,ledgerRows]=await Promise.all([
+     env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
+     env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first(),
+     env.DB.prepare("SELECT id,editor_id,project_id,offer_id,amount_minor,currency,COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(current.payment_id,current.payment_id).all()
+    ]);
+    const ledger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
+    const valid=!!savedRefund&&savedRefund.status==="processed"&&savedRefund.provider_refund_id===providerRefundId&&Number(savedRefund.amount_minor)===Number(current.amount_minor)&&savedRefund.currency===current.currency&&savedRefund.editor_id===current.editor_id&&savedRefund.project_id===current.project_id&&payment?.status==="refunded"&&!!ledger&&Number(ledger.records)===1&&Number(ledger.release_records)===0&&ledger.editor_id===current.editor_id&&ledger.project_id===current.project_id&&ledger.offer_id===current.offer_id&&Number(ledger.amount_minor)===Number(current.amount_minor)&&ledger.currency===current.currency;
+    if(!valid){
+     await log(env,null,"editor_deposit_refund_settlement_readback_failed","editor_deposit_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,refund_ledger_rows:ledgerRows?.results?.length||0});
+     return bad("Previously recorded Editor deposit refund does not pass exact payment and ledger verification. Finance reconciliation is required.",409,"editor_deposit_settlement_readback_failed");
+    }
+    return out({ok:true,refund_id:refundId,status:"processed",payment_status:payment.status,provider_refund_id:providerRefundId,idempotent:true});
+   };
+   if(current.status==="processed"&&current.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
    if(!["pending","requesting","unknown","failed"].includes(current.status))return bad("This Editor deposit refund is not in a state that permits settlement.",409,"editor_refund_not_settleable");
    if(current.provider_refund_id&&current.provider_refund_id!==providerRefundId)return bad("A different provider refund ID is already recorded.",409,"editor_refund_provider_id_conflict");
    if(current.payment_status!=="succeeded"||!current.provider_payment_id)return bad("The original Editor deposit payment must be fully captured and not partially refunded before settlement.",409,"editor_deposit_payment_not_settleable");
@@ -327,16 +341,16 @@ async function handle(req,env){
    }catch(error){return bad("Editor deposit refund settlement could not be recorded. Check the provider refund ID and ledger state.",409,"editor_deposit_settlement_conflict");}
    if(!results?.[0]?.meta?.changes){
     const latest=await env.DB.prepare("SELECT status,provider_refund_id FROM editor_deposit_refunds WHERE id=?").bind(refundId).first();
-    if(latest?.status==="processed"&&latest.provider_refund_id===providerRefundId)return out({ok:true,refund_id:refundId,status:"processed",provider_refund_id:providerRefundId,idempotent:true});
+    if(latest?.status==="processed"&&latest.provider_refund_id===providerRefundId)return await verifyExistingSettlement();
     return bad("Editor deposit refund was changed concurrently. Refresh the finance queue.",409,"editor_deposit_settlement_conflict");
    }
    const [savedRefund,payment,ledgerRows]=await Promise.all([
     env.DB.prepare("SELECT status,provider_refund_id,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refundId,current.payment_id).first(),
     env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(current.payment_id).first(),
-    env.DB.prepare("SELECT id,editor_id,project_id,offer_id,amount_minor,currency,COUNT(*) OVER() AS records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(current.payment_id).all()
+    env.DB.prepare("SELECT id,editor_id,project_id,offer_id,amount_minor,currency,COUNT(*) OVER() AS records,(SELECT COUNT(*) FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_released') AS release_records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'").bind(current.payment_id,current.payment_id).all()
    ]);
    const refundLedger=ledgerRows?.results?.length===1?ledgerRows.results[0]:null;
-   if(!results?.[1]?.meta?.changes||!results?.[2]?.meta?.changes||!savedRefund||savedRefund.status!=="processed"||savedRefund.provider_refund_id!==providerRefundId||Number(savedRefund.amount_minor)!==Number(current.amount_minor)||savedRefund.currency!==current.currency||savedRefund.editor_id!==current.editor_id||savedRefund.project_id!==current.project_id||payment?.status!=="refunded"||!refundLedger||Number(refundLedger.records)!==1||refundLedger.editor_id!==current.editor_id||refundLedger.project_id!==current.project_id||refundLedger.offer_id!==current.offer_id||Number(refundLedger.amount_minor)!==Number(current.amount_minor)||refundLedger.currency!==current.currency){
+   if(!results?.[1]?.meta?.changes||!results?.[2]?.meta?.changes||!savedRefund||savedRefund.status!=="processed"||savedRefund.provider_refund_id!==providerRefundId||Number(savedRefund.amount_minor)!==Number(current.amount_minor)||savedRefund.currency!==current.currency||savedRefund.editor_id!==current.editor_id||savedRefund.project_id!==current.project_id||payment?.status!=="refunded"||!refundLedger||Number(refundLedger.records)!==1||Number(refundLedger.release_records)!==0||refundLedger.editor_id!==current.editor_id||refundLedger.project_id!==current.project_id||refundLedger.offer_id!==current.offer_id||Number(refundLedger.amount_minor)!==Number(current.amount_minor)||refundLedger.currency!==current.currency){
     await log(env,null,"editor_deposit_refund_settlement_readback_failed","editor_deposit_refund",refundId,{payment_id:current.payment_id,provider_refund_id:providerRefundId,payment_status:payment?.status||null,refund_ledger_rows:ledgerRows?.results?.length||0});
     return bad("Editor deposit refund was recorded but its payment and exact ledger readback failed. Finance reconciliation is required.",409,"editor_deposit_settlement_readback_failed");
    }
