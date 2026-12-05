@@ -251,7 +251,7 @@ test("Razorpay deposit capture verifies exactly one matching received and locked
 });
 
 test("Razorpay payment.failed webhooks validate exact amount currency and failed status before changing payment state", () => {
-  assert.ok(source.includes('if(entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase())'));
+  assert.ok(source.includes('if(!entity.id||entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase()||(record.provider_payment_id&&record.provider_payment_id!==entity.id))'));
   assert.ok(source.includes('WHERE id=? AND status!=\'succeeded\''));
   assert.ok(source.includes('webhook_payment_failure_mismatch'));
 });
