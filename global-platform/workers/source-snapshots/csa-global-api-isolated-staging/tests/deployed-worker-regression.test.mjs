@@ -242,6 +242,8 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
 });
 
 test("Exact duplicate payment capture webhooks can recover interrupted settlement without accepting payload conflicts", () => {
+  assert.ok(source.includes("amount:entity.amount??null,currency:entity.currency??null,status:entity.status??null"));
+
   assert.ok(source.includes("const priorEvent=await env.DB.prepare(\"SELECT event_type,payment_id,payload_json FROM payment_webhook_events WHERE event_id=? AND provider='razorpay'\")"));
   assert.ok(source.includes("priorEvent.payment_id!==record.id"));
   assert.ok(source.includes("priorEvent.payload_json!==eventPayload"));
