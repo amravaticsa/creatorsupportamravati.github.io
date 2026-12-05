@@ -243,6 +243,17 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Razorpay editor deposit verification always reads back exact ledger rows on retries", () => {
+  const start = source.indexOf('if(m==="POST"&&p==="/v1/payments/razorpay/verify"){');
+  const end = source.indexOf('if(m==="POST"&&p==="/v1/webhooks/razorpay"){', start);
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes('SELECT entry_type,editor_id,project_id,offer_id,amount_minor,currency FROM deposit_ledger WHERE payment_id=?'));
+  assert.ok(handler.includes('ledgerRows?.results?.length!==2'));
+  assert.ok(handler.includes('exactLedger("deposit_received")'));
+  assert.ok(handler.includes('exactLedger("deposit_locked")'));
+  assert.ok(handler.includes('deposit_ledger_readback_conflict'));
+});
+
 test("Razorpay client checkout blocks new orders when existing quote payments exceed total", () => {
   assert.ok(source.includes('if(paid>Number(quote.total_amount_minor))'));
   assert.ok(source.includes('Finance reconciliation is required before another checkout.'));
