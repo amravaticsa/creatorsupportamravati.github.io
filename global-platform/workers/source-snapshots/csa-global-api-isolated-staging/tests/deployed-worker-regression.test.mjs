@@ -83,6 +83,17 @@ test("Editor deposit refund webhooks cannot regress processed or failed terminal
   assert.ok(source.includes("const finalStatus=persistedRefund.status"));
 });
 
+test("Editor deposit refund webhook requires one exact refund request and exact single refund ledger row", () => {
+  assert.ok(source.includes("const refundRows=await env.DB.prepare(\"SELECT id,provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE payment_id=?\")"));
+  assert.ok(source.includes("refundRows?.results?.length===1?refundRows.results[0]:null"));
+  assert.ok(source.includes("Number(refund.amount_minor)===Number(payment.amount_minor)"));
+  assert.ok(source.includes("sourceMatches=refund.editor_id===payment.user_id&&refund.project_id===payment.project_id"));
+  assert.ok(source.includes("SELECT provider_refund_id,status,amount_minor,currency,editor_id,project_id FROM editor_deposit_refunds WHERE id=? AND payment_id=?"));
+  assert.ok(source.includes("COUNT(*) OVER() AS records FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded'"));
+  assert.ok(source.includes("Number(ledger.records)!==1"));
+  assert.ok(source.includes("entry_type IN ('deposit_released','deposit_refunded')"));
+});
+
 test("Editor deposit refund webhook verifies the exact refund ledger and persisted payment status", () => {
   assert.ok(source.includes("webhook_refund_ledger_conflict"));
   assert.ok(source.includes("ledger.amount_minor)!==Number(payment.amount_minor)"));
