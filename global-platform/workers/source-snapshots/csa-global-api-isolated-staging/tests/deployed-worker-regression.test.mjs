@@ -296,6 +296,19 @@ test("Client refund processing serializes requests per payment and enforces rema
   assert.ok(lock.includes("amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>client_refund_requests.id),0) FROM payments p WHERE p.id=client_refund_requests.payment_id)"));
 });
 
+test("Client refund provider IDs are unique across requests and editor deposit refunds on settlement and webhook paths", () => {
+  const settlementStart = source.indexOf('if(actor.action==="record_client_refund_settlement")');
+  const settlementEnd = source.indexOf('if(actor.action==="record_editor_payout_paid")', settlementStart);
+  const settlement = source.slice(settlementStart, settlementEnd);
+  assert.ok(settlement.includes("other.provider_refund_id=? AND other.id<>client_refund_requests.id"));
+  assert.ok(settlement.includes("FROM editor_deposit_refunds other"));
+  const webhookStart = source.indexOf('const responseJson=JSON.stringify({event,refund_id:refundEntity.id');
+  const webhookEnd = source.indexOf('const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency FROM client_refund_requests', webhookStart);
+  const webhook = source.slice(webhookStart, webhookEnd);
+  assert.ok(webhook.includes("FROM client_refund_requests other WHERE other.provider_refund_id=?"));
+  assert.ok(webhook.includes("FROM editor_deposit_refunds other WHERE other.provider_refund_id=?"));
+});
+
 test("Manual client refund settlement verifies persisted refund identity and exact payment aggregate before audit success", () => {
   const start = source.indexOf('if(actor.action==="record_client_refund_settlement")');
   const end = source.indexOf('if(actor.action==="record_editor_payout_paid")', start);
