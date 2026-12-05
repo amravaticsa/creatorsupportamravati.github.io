@@ -288,6 +288,14 @@ test("New editor payout settlement verifies the persisted payment ledger before 
 });
 
 
+test("Client refund processing serializes requests per payment and enforces remaining refundable balance", () => {
+  const start = source.indexOf("const lock=await env.DB.prepare(\"UPDATE client_refund_requests SET status='processing'");
+  assert.ok(start >= 0, "client refund processing lock must exist");
+  const lock = source.slice(start, start + 1900);
+  assert.ok(lock.includes("other.payment_id=client_refund_requests.payment_id AND other.id<>client_refund_requests.id AND other.status='processing'"));
+  assert.ok(lock.includes("amount_minor <= (SELECT p.amount_minor-COALESCE((SELECT SUM(x.amount_minor) FROM client_refund_requests x WHERE x.payment_id=p.id AND x.status='processed' AND x.id<>client_refund_requests.id),0) FROM payments p WHERE p.id=client_refund_requests.payment_id)"));
+});
+
 test("Client refunds and editor payout settlement mutually exclude concurrent processing", () => {
   const payoutStart = source.indexOf('if(actor.action==="record_editor_payout_paid")');
   const refundStart = source.indexOf("const lock=await env.DB.prepare(\"UPDATE client_refund_requests SET status='processing'");
