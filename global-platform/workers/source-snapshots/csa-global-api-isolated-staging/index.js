@@ -2063,7 +2063,7 @@ async function handle(req,env){
    await env.DB.prepare("UPDATE client_refund_requests SET status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='processing'").bind(JSON.stringify({stage:"payment_verification",error:txt(String(e),1000)}),refund.id).run();
    return bad("Payment verification was interrupted. No refund was sent.",502);
   }
-  if(!verify.ok||providerPayment.id!==refund.provider_payment_id||providerPayment.status!=="captured"||Number(providerPayment.amount)!==Number(refund.payment_amount_minor)||String(providerPayment.currency||"").toUpperCase()!==String(refund.payment_currency||"").toUpperCase()){
+  if(!verify.ok||providerPayment.id!==refund.provider_payment_id||!["captured","partially_refunded"].includes(providerPayment.status)||Number(providerPayment.amount)!==Number(refund.payment_amount_minor)||String(providerPayment.currency||"").toUpperCase()!==String(refund.payment_currency||"").toUpperCase()){
    await env.DB.prepare("UPDATE client_refund_requests SET status='approved',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='processing'").bind(JSON.stringify({stage:"payment_verification",http_status:verify.status,response:providerPayment}).slice(0,3000),refund.id).run();
    return bad("Razorpay could not verify captured payment, amount and currency. No refund was sent.",409);
   }
@@ -2093,7 +2093,13 @@ async function handle(req,env){
   const finalStatus=finalRefund?.status||next;
   if(finalStatus==="processed"){
    const totals=await env.DB.prepare("SELECT COALESCE(SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'").bind(refund.payment_id).first();
-   await env.DB.prepare("UPDATE payments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(Number(totals?.total||0)>=Number(refund.payment_amount_minor)?"refunded":"partially_refunded",refund.payment_id).run();
+   const expectedPaymentStatus=Number(totals?.total||0)>=Number(refund.payment_amount_minor)?"refunded":"partially_refunded";
+   await env.DB.prepare("UPDATE payments SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','partially_refunded','refunded')").bind(expectedPaymentStatus,refund.payment_id).run();
+   const savedPayment=await env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(refund.payment_id).first();
+   if(savedPayment?.status!==expectedPaymentStatus){
+    await log(env,a.id,"client_refund_payment_conflict","client_refund",refund.id,{expected_status:expectedPaymentStatus,persisted_status:savedPayment?.status||null});
+    return bad("Client refund was processed but payment status needs Finance reconciliation.",409,"client_refund_payment_conflict");
+   }
   }
   await log(env,a.id,"client_refund_"+finalStatus,"client_refund",refund.id,{payment_id:refund.payment_id,provider_refund_id:payload.id,amount_minor:refund.amount_minor,currency:refund.currency});
   return out({ok:true,refund_id:refund.id,provider_refund_id:payload.id,status:finalStatus,amount_minor:refund.amount_minor,currency:refund.currency});
