@@ -58,7 +58,7 @@ test("client and admin refund detail routes enforce ownership and finance-read p
   assert.ok(api.includes('if(m==="GET"&&/^\\/v1\\/admin\\/client-refunds\\/[\\w-]+$/.test(p))return "finance.read";'));
 });
 
-test("editor payout approve and mark-paid actions require finance payout permission and compare-and-set transitions", () => {
+test("editor payout approval requires finance permission and mark-paid fails closed without ledger settlement", () => {
   const start = api.indexOf("const payoutAction=p.match(");
   const end = api.indexOf('if(m==="GET"&&p==="/v1/admin/finance/refund-dashboard")', start);
   assert.ok(start >= 0 && end > start, "editor payout action route must exist");
@@ -66,7 +66,8 @@ test("editor payout approve and mark-paid actions require finance payout permiss
   assert.ok(route.includes('user(req,env,["admin"])'));
   assert.ok(route.includes("status='pending_approval'"));
   assert.ok(route.includes("status='approved'"));
-  assert.ok(route.includes("payment_reference"));
+  assert.ok(route.includes("legacy_payout_settlement_disabled"));
+  assert.ok(route.includes("does not create and verify the matching payment ledger record"));
   assert.ok(route.includes("transfer_initiated:false"));
   assert.ok(api.includes('if(m==="POST"&&/^\\/v1\\/admin\\/finance\\/editor-payouts\\/[\\w-]+\\/(approve|mark-paid)$/.test(p))return "finance.payouts";'));
 });
