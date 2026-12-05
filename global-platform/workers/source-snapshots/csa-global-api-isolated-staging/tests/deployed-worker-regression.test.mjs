@@ -185,3 +185,15 @@ test("Finance reconciliation identifies duplicate deposit ledger entries and cli
   assert.ok(source.includes("client_over_refunded_payments:rows[13]"));
   assert.ok(source.includes("HAVING processed_total_minor>p.amount_minor"));
 });
+
+test("Finance reconciliation detects client refund webhook events attached to another payment", () => {
+  assert.ok(source.includes("client_refund_webhook_payment_mismatches:rows[14]"));
+  assert.ok(source.includes("JOIN payment_webhook_events e ON json_extract(e.payload_json,'$.refund_id')=r.provider_refund_id"));
+  assert.ok(source.includes("e.event_type LIKE 'refund.%' AND e.payment_id!=r.payment_id"));
+});
+
+test("Finance reconciliation detects editor deposit refund webhook payment identity mismatches", () => {
+  assert.ok(source.includes("editor_refund_webhook_payment_mismatches:rows[15]"));
+  assert.ok(source.includes("FROM editor_deposit_refunds r JOIN payment_webhook_events e"));
+  assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.created_at DESC LIMIT 100"));
+});
