@@ -288,6 +288,18 @@ test("New editor payout settlement verifies the persisted payment ledger before 
 });
 
 
+test("Manual Editor deposit refund settlement verifies exact refund, payment and single ledger readback before audit success", () => {
+  const start = source.indexOf('if(actor.action==="record_editor_deposit_settlement")');
+  const end = source.indexOf('if(actor.action==="create_editor_payout")', start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes("editor_deposit_settlement_readback_failed"));
+  assert.ok(block.includes("results?.[1]?.meta?.changes"));
+  assert.ok(block.includes("results?.[2]?.meta?.changes"));
+  assert.ok(block.includes("Number(refundLedger.records)!==1"));
+  assert.ok(block.includes('payment?.status!=="refunded"'));
+  assert.ok(block.indexOf("editor_deposit_settlement_readback_failed") < block.indexOf('await log(env,null,"editor_deposit_refund_processed_manual"'));
+});
+
 test("Client refund processing serializes requests per payment and enforces remaining refundable balance", () => {
   const start = source.indexOf("const lock=await env.DB.prepare(\"UPDATE client_refund_requests SET status='processing'");
   assert.ok(start >= 0, "client refund processing lock must exist");
