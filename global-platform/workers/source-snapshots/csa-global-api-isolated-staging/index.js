@@ -2044,10 +2044,13 @@ async function handle(req,env){
   let body={};try{body=await req.json();}catch{return bad("A valid JSON body is required.",400,"invalid_json");}
   const current=await env.DB.prepare("SELECT * FROM editor_payouts WHERE id=?").bind(payoutId).first();
   if(!current)return bad("Payout record not found.",404,"payout_not_found");
+  const integrity=await env.DB.prepare("SELECT o.id AS offer_id,o.project_id,o.editor_id,o.proposed_fee_minor AS amount_minor,o.fee_currency AS currency FROM project_offers o JOIN assignments x ON x.offer_id=o.id AND x.editor_id=o.editor_id JOIN projects p ON p.id=o.project_id WHERE o.id=? AND o.status='accepted' AND o.project_id=? AND o.editor_id=? AND o.proposed_fee_minor=? AND o.fee_currency=? AND EXISTS(SELECT 1 FROM work_submissions s WHERE s.assignment_id=x.id AND s.qc_status='approved') LIMIT 1").bind(current.offer_id,current.project_id,current.editor_id,current.amount_minor,current.currency).first();
+  if(!integrity)return bad("Payout no longer matches its accepted offer, assigned editor, approved work and project records. Finance reconciliation is required before changing its status.",409,"payout_integrity_mismatch");
   if(action==="approve"){
    if(current.status==="approved"||current.status==="paid")return out({ok:true,payout:current,idempotent:true});
    if(current.status!=="pending_approval")return bad("Only pending payouts can be approved.",409,"invalid_payout_state");
-   await env.DB.prepare("UPDATE editor_payouts SET status='approved',approved_by=?,approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),note=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending_approval'").bind(a.id,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   const changed=await env.DB.prepare("UPDATE editor_payouts SET status='approved',approved_by=?,approved_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),note=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='pending_approval'").bind(a.id,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   if(Number(changed.meta?.changes||0)!==1)return bad("Payout status changed during approval. Refresh the Finance queue before retrying.",409,"payout_state_conflict");
    await log(env,a.id,"editor_payout_approved","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency});
    await notifyInApp(env,current.editor_id,"editor_payout_approved","Payout approved","Your payout has been approved and is awaiting payment confirmation.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency});
   }else{
@@ -2055,7 +2058,8 @@ async function handle(req,env){
    if(reference.length<3||reference.length>120)return bad("Enter the actual bank/UPI transfer reference (3–120 characters).",400,"payment_reference_required");
    if(current.status==="paid")return out({ok:true,payout:current,idempotent:true});
    if(current.status!=="approved")return bad("Only Finance-approved payouts can be marked paid.",409,"payout_not_approved");
-   await env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=COALESCE(?,note),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved'").bind(a.id,reference,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   const changed=await env.DB.prepare("UPDATE editor_payouts SET status='paid',paid_by=?,paid_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),payment_reference=?,note=COALESCE(?,note),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='approved'").bind(a.id,reference,body.note?String(body.note).slice(0,500):null,payoutId).run();
+   if(Number(changed.meta?.changes||0)!==1)return bad("Payout status changed during payment confirmation. Refresh the Finance queue before retrying.",409,"payout_state_conflict");
    await log(env,a.id,"editor_payout_marked_paid","editor_payout",payoutId,{amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
    await notifyInApp(env,current.editor_id,"editor_payout_paid","Payout marked paid","Finance has recorded your payout as paid.",{payout_id:payoutId,amount_minor:current.amount_minor,currency:current.currency,payment_reference:reference});
   }
