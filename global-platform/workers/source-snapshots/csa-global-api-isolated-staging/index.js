@@ -1338,36 +1338,55 @@ async function handle(req,env){
   try{
    await env.DB.prepare("INSERT INTO editor_deposit_refunds(id,payment_id,editor_id,project_id,amount_minor,currency,idempotency_key,status,requested_by) VALUES(?,?,?,?,?,?,?,'requesting',?)").bind(refundId,payment.id,payment.user_id,payment.project_id,payment.amount_minor,payment.currency,idempotencyKey,a.id).run();
   }catch(e){return bad("A refund request already exists for this deposit. Check its status before taking any further action.",409,"refund_already_requested");}
-  let response;
+  const auth="Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET);
+  let response,payload;
   try{
-   response=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(payment.provider_payment_id)+"/refund",{method:"POST",headers:{Authorization:"Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET),"Content-Type":"application/json","X-Refund-Idempotency":idempotencyKey},body:JSON.stringify({amount:payment.amount_minor,notes:{csa_project_code:payment.public_project_code,csa_payment_id:payment.id,csa_reason:"Security deposit refund after CSA quality approval"}})});
+   response=await fetch("https://api.razorpay.com/v1/payments/"+encodeURIComponent(payment.provider_payment_id)+"/refund",{method:"POST",headers:{Authorization:auth,"Content-Type":"application/json","X-Refund-Idempotency":idempotencyKey},body:JSON.stringify({amount:payment.amount_minor,notes:{csa_project_code:payment.public_project_code,csa_payment_id:payment.id,csa_reason:"Security deposit refund after CSA quality approval"}})});
   }catch(e){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(txt(String(e),1000),refundId).run();
+   const detail=JSON.stringify({stage:"refund_request",error:txt(String(e),1000),idempotency_key:idempotencyKey});
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(detail,refundId).run();
    await log(env,a.id,"editor_deposit_refund_unknown","deposit_refund",refundId,{payment_id:payment.id});
-   return bad("Razorpay response was interrupted. Refund status is marked unknown; reconcile in Razorpay before any retry.",502,"refund_status_unknown");
+   return bad("Razorpay response was interrupted. Refund status is unknown; reconcile in Razorpay before any retry.",502,"refund_status_unknown");
   }
-  const payload=await response.json().catch(()=>({}));
+  payload=await response.json().catch(()=>({}));
   if(!response.ok||!payload.id){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET status='failed',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(payload).slice(0,3000),refundId).run();
-   await log(env,a.id,"editor_deposit_refund_failed","deposit_refund",refundId,{payment_id:payment.id,http_status:response.status});
-   return bad("Razorpay did not accept the refund. Check Razorpay dashboard before deciding next steps.",502,"refund_provider_rejected");
+   const uncertain=response.status===409||response.status>=500;
+   const next=uncertain?"unknown":"failed";
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET status=?,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(next,JSON.stringify({http_status:response.status,response:payload,idempotency_key:idempotencyKey}).slice(0,3000),refundId).run();
+   await log(env,a.id,"editor_deposit_refund_"+next,"deposit_refund",refundId,{payment_id:payment.id,http_status:response.status});
+   return bad(uncertain?"Razorpay response is uncertain. Reconcile the same refund in Razorpay before any retry.":"Razorpay rejected the refund. Review the provider response before creating any new request.",502,uncertain?"refund_status_unknown":"refund_provider_rejected");
   }
   const providerMatches=payload.payment_id===payment.provider_payment_id&&Number(payload.amount)===Number(payment.amount_minor)&&String(payload.currency||"").toUpperCase()===String(payment.currency||"").toUpperCase();
   if(!providerMatches){
-   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId).run();
+   await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='requesting'").bind(payload.id,JSON.stringify({reason:"Razorpay refund response did not match the full deposit.",payment_id:payload.payment_id??null,amount:payload.amount??null,currency:payload.currency??null}).slice(0,3000),refundId).run();
    await log(env,a.id,"editor_deposit_refund_unknown","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
    return bad("Razorpay returned a refund response that did not match the full deposit. Status is unknown; reconcile in Razorpay before any retry.",502,"refund_response_mismatch");
   }
   const refundStatus=["processed","pending"].includes(payload.status)?payload.status:"pending";
-  await env.DB.batch([
-   env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=?,status=CASE WHEN status IN ('processed','failed') THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payload.id,refundStatus,JSON.stringify(payload).slice(0,3000),refundId),
-   ...(refundStatus==="processed"?[
-    env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(payment.id),
+  const providerResponse=JSON.stringify(payload).slice(0,3000);
+  const saved=await env.DB.prepare("UPDATE editor_deposit_refunds SET provider_refund_id=COALESCE(provider_refund_id,?),status=CASE WHEN status='processed' THEN status WHEN status='failed' THEN status ELSE ? END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('requesting','pending','unknown','processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)").bind(payload.id,refundStatus,providerResponse,refundId,payload.id).run();
+  const persistedRefund=await env.DB.prepare("SELECT provider_refund_id,status,amount_minor,currency FROM editor_deposit_refunds WHERE id=?").bind(refundId).first();
+  if(!persistedRefund||persistedRefund.provider_refund_id!==payload.id||Number(persistedRefund.amount_minor)!==Number(payment.amount_minor)||String(persistedRefund.currency).toUpperCase()!==String(payment.currency).toUpperCase()){
+   await log(env,a.id,"editor_deposit_refund_conflict","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
+   return bad("Razorpay accepted the refund but CSA could not confirm the matching refund record. Finance reconciliation is required.",409,"refund_persistence_conflict");
+  }
+  const finalStatus=persistedRefund.status;
+  if(finalStatus==="processed"){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE payments SET status='refunded',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('succeeded','refunded')").bind(payment.id),
     env.DB.prepare("INSERT OR IGNORE INTO deposit_ledger(id,editor_id,project_id,offer_id,payment_id,entry_type,amount_minor,currency,notes,created_by) VALUES(?,?,?,?,?,'deposit_refunded',?,?,?,?)").bind(uid("dep"),payment.user_id,payment.project_id,payment.offer_id,payment.id,payment.amount_minor,payment.currency,"Full security deposit refunded after CSA quality approval; Razorpay refund "+payload.id,a.id)
-   ]:[])
-  ]);
-  await log(env,a.id,"editor_deposit_refund_initiated","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id,status:refundStatus});
-  return out({ok:true,refund_id:refundId,provider_refund_id:payload.id,status:refundStatus,amount_minor:payment.amount_minor,currency:payment.currency});
+   ]);
+   const [persistedPayment,ledger]=await Promise.all([
+    env.DB.prepare("SELECT status FROM payments WHERE id=?").bind(payment.id).first(),
+    env.DB.prepare("SELECT amount_minor,currency,editor_id,project_id,offer_id FROM deposit_ledger WHERE payment_id=? AND entry_type='deposit_refunded' LIMIT 1").bind(payment.id).first()
+   ]);
+   if(persistedPayment?.status!=="refunded"||!ledger||Number(ledger.amount_minor)!==Number(payment.amount_minor)||String(ledger.currency).toUpperCase()!==String(payment.currency).toUpperCase()||ledger.editor_id!==payment.user_id||ledger.project_id!==payment.project_id||ledger.offer_id!==payment.offer_id){
+    await log(env,a.id,"editor_deposit_refund_ledger_conflict","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id});
+    return bad("Razorpay processed the refund but payment or deposit ledger verification failed. Finance reconciliation is required.",409,"refund_ledger_conflict");
+   }
+  }
+  await log(env,a.id,"editor_deposit_refund_initiated","deposit_refund",refundId,{payment_id:payment.id,provider_refund_id:payload.id,status:finalStatus});
+  return out({ok:true,refund_id:refundId,provider_refund_id:payload.id,status:finalStatus,amount_minor:payment.amount_minor,currency:payment.currency});
  }
  const fileMatch=p.match(/^\/v1\/files\/([\w-]+)$/);
  if(m==="GET"&&fileMatch){
