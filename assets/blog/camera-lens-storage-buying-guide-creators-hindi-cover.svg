@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="t d">
+<title id="t">Creator Camera Gear Buying Guide 2026–27</title><desc id="d">Editorial illustration of a mirrorless camera, lens, memory card and portable SSD for video creators.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07172d"/><stop offset="1" stop-color="#17495a"/></linearGradient><linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#9fb3c5"/></linearGradient><linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5eead4"/><stop offset="1" stop-color="#0f9d8c"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#bg)"/><circle cx="1000" cy="100" r="260" fill="#42d6c0" opacity=".08"/><circle cx="170" cy="610" r="300" fill="#60a5fa" opacity=".07"/>
+<g opacity=".15" stroke="#b9f4e8" fill="none"><path d="M0 540H1200M0 570H1200M0 600H1200M0 630H1200"/><path d="M80 0V675M120 0V675M160 0V675"/></g>
+<text x="76" y="105" fill="#8ce8d8" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="5">CSA CREATOR GEAR GUIDE</text>
+<text x="76" y="180" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="800">CAMERA • LENS • STORAGE</text>
+<text x="78" y="225" fill="#c8d9e5" font-family="Arial,sans-serif" font-size="25">A practical buying guide for video creators</text>
+<g transform="translate(115 300)">
+<rect x="0" y="38" width="480" height="250" rx="34" fill="#172b40" stroke="#8aa5b9" stroke-width="8"/>
+<path d="M80 38l35-42h150l35 42" fill="#233e55" stroke="#8aa5b9" stroke-width="8"/>
+<rect x="355" y="68" width="80" height="52" rx="12" fill="#0b1728" stroke="#5eead4" stroke-width="4"/>
+<circle cx="240" cy="164" r="125" fill="#0b1829" stroke="url(#metal)" stroke-width="18"/>
+<circle cx="240" cy="164" r="94" fill="#173d53" stroke="#5eead4" stroke-width="7"/>
+<circle cx="240" cy="164" r="67" fill="#071321" stroke="#7197ac" stroke-width="6"/>
+<circle cx="240" cy="164" r="39" fill="#1a6270"/><circle cx="224" cy="145" r="15" fill="#d6fffa" opacity=".65"/>
+<rect x="40" y="250" width="400" height="22" rx="11" fill="#0b1728"/>
+</g>
+<g transform="translate(710 315)">
+<rect x="0" y="0" width="210" height="175" rx="24" fill="#dce7ef" stroke="#fff" stroke-width="5"/>
+<rect x="24" y="22" width="162" height="130" rx="15" fill="#17354b"/>
+<circle cx="105" cy="86" r="52" fill="#0b1728" stroke="#5eead4" stroke-width="8"/><circle cx="105" cy="86" r="26" fill="#286b7b"/>
+<text x="105" y="205" text-anchor="middle" fill="#d8e7ef" font-family="Arial,sans-serif" font-size="19" font-weight="700">LENS SYSTEM</text>
+</g>
+<g transform="translate(950 330)">
+<rect x="0" y="0" width="145" height="105" rx="15" fill="url(#metal)"/><rect x="18" y="17" width="109" height="70" rx="8" fill="#17354b"/><text x="72" y="61" text-anchor="middle" fill="#8ce8d8" font-family="Arial,sans-serif" font-size="25" font-weight="800">SSD</text>
+<rect x="30" y="130" width="90" height="125" rx="10" fill="#e2e8f0"/><rect x="43" y="146" width="64" height="88" rx="5" fill="#15364b"/><text x="75" y="198" text-anchor="middle" fill="#5eead4" font-family="Arial,sans-serif" font-size="16" font-weight="800">V60</text>
+<text x="72" y="288" text-anchor="middle" fill="#d8e7ef" font-family="Arial,sans-serif" font-size="18" font-weight="700">MEDIA</text>
+</g>
+<rect x="76" y="610" width="390" height="3" fill="url(#teal)"/><text x="76" y="646" fill="#b9d0dc" font-family="Arial,sans-serif" font-size="18">2026–27 • BUY FOR YOUR WORKFLOW, NOT THE HYPE</text>
+</svg>
