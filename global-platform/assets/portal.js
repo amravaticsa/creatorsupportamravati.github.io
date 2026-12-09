@@ -1,5 +1,5 @@
 (()=>{"use strict";
-const API="https://csa-global-api.creatorsupportamravati.workers.dev";
+const API="https://csa-global-api-isolated-staging.creatorsupportamravati.workers.dev";
 const $=id=>document.getElementById(id);
 function readSessionValue(key){try{return sessionStorage.getItem(key);}catch{return null;}}
 function readSessionUser(){try{const raw=readSessionValue("csa_global_user");return raw?JSON.parse(raw):null;}catch{return null;}}

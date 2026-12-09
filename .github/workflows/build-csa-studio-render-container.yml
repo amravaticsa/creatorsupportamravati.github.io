@@ -1,0 +1,146 @@
+name: Build CSA Studio FFmpeg runner (isolated staging)
+
+on:
+  push:
+    branches:
+      - feature/csa-studio-ffmpeg-render-runner
+      - feature/csa-studio-professional-core
+    paths:
+      - "studio/render-worker/**"
+      - ".github/workflows/build-csa-studio-render-container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csa-studio-render-image-staging
+  cancel-in-progress: true
+
+jobs:
+  build-and-prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create short-lived Cloudflare registry credentials
+        id: registry
+        env:
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
+          CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_CONTAINER_API_TOKEN" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add CLOUDFLARE_CONTAINER_API_TOKEN with Containers: Edit permission to build and prepare the staging image."
+            exit 0
+          fi
+          response=$(curl -sS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/registries/registry.cloudflare.com/credentials" \
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"permissions":["push","pull"],"expiration_minutes":30}')
+          if ! jq -e '.success == true' <<<"$response" >/dev/null; then
+            error=$(jq -r '.errors[0].message // "Cloudflare Containers permission is missing"' <<<"$response")
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Container image build skipped: $error. Use a dedicated token with Containers: Edit."
+            exit 0
+          fi
+          username=$(jq -r '.result.username // empty' <<<"$response")
+          password=$(jq -r '.result.password // empty' <<<"$response")
+          test -n "$username" && test -n "$password"
+          echo "::add-mask::$password"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "username=$username" >> "$GITHUB_OUTPUT"
+          echo "password=$password" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Cloudflare managed container registry
+        if: steps.registry.outputs.configured == 'true'
+        env:
+          REGISTRY_USERNAME: ${{ steps.registry.outputs.username }}
+          REGISTRY_PASSWORD: ${{ steps.registry.outputs.password }}
+        run: |
+          set -euo pipefail
+          echo "$REGISTRY_PASSWORD" | docker login registry.cloudflare.com --username "$REGISTRY_USERNAME" --password-stdin
+
+      - name: Build and push digest-pinned runner image
+        if: steps.registry.outputs.configured == 'true'
+        id: image
+        env:
+          CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
+        run: |
+          set -euo pipefail
+          image="registry.cloudflare.com/$CF_ACCOUNT_ID/csa-studio-render-worker:staging"
+          docker buildx create --use
+          docker buildx build --platform linux/amd64 --provenance=false --tag "$image" --push --metadata-file /tmp/image-metadata.json ./studio/render-worker
+          digest=$(jq -r '."containerimage.digest" // empty' /tmp/image-metadata.json)
+          test -n "$digest"
+          echo "image_ref=$image@$digest" >> "$GITHUB_OUTPUT"
+          echo "Pushed runner image with digest $digest"
+
+      - name: Prepare image for Cloudflare Containers
+        if: steps.registry.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
+          CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
+          IMAGE_REF: ${{ steps.image.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          body=$(jq -n --arg image "$IMAGE_REF" '{image:$image}')
+          ready=false
+          for attempt in $(seq 1 12); do
+            response=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/image-preparations" \
+              -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
+              -H "Content-Type: application/json" --data "$body")
+            status=$(jq -r '.result.status // empty' <<<"$response")
+            echo "Container image preparation status: ${status:-unknown} (attempt $attempt/12)"
+            if [ "$status" = "ready" ]; then ready=true; break; fi
+            if [ "$status" = "error" ]; then
+              jq -r '.result.reason // "Image preparation failed"' <<<"$response"
+              exit 1
+            fi
+            sleep 10
+          done
+          test "$ready" = true
+
+      - name: Create zero-instance staging render application
+        if: steps.registry.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_CONTAINER_API_TOKEN: ${{ secrets.CLOUDFLARE_CONTAINER_API_TOKEN }}
+          CF_ACCOUNT_ID: "9a6f6dbd52dcdcf349fb011ad8783773"
+          IMAGE_REF: ${{ steps.image.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          app_name="csa-studio-ffmpeg-render-staging"
+          existing=$(curl -fsS "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/applications?name=$app_name" \
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN")
+          existing_id=$(jq -r '.result[0].id // empty' <<<"$existing")
+          if [ -n "$existing_id" ]; then
+            echo "Staging render application already exists: $existing_id (not changing its runtime or instance count)"
+            exit 0
+          fi
+          body=$(jq -n \
+            --arg name "$app_name" \
+            --arg image "$IMAGE_REF" \
+            --arg api "https://csa-studio-api-isolated-staging.creatorsupportamravati.workers.dev" \
+            '{
+              name:$name,
+              scheduling_policy:"default",
+              instances:0,
+              max_instances:1,
+              configuration:{
+                image:$image,
+                instance_type:"standard-2",
+                environment_variables:[
+                  {name:"CSA_STUDIO_API",value:$api},
+                  {name:"RENDER_WORKER_ID",value:"csa-ffmpeg-staging-01"},
+                  {name:"POLL_SECONDS",value:"5"}
+                ]
+              },
+              observability:{logs:{enabled:true}}
+            }')
+          result=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/containers/applications" \
+            -H "Authorization: Bearer $CLOUDFLARE_CONTAINER_API_TOKEN" \
+            -H "Content-Type: application/json" --data "$body")
+          jq -e '.success == true and (.result.id | length > 0)' <<<"$result" >/dev/null
+          app_id=$(jq -r '.result.id' <<<"$result")
+          echo "Created isolated render application $app_id with zero running instances."
