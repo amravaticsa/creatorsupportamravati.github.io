@@ -339,6 +339,11 @@ test("Razorpay payment.failed webhooks validate exact amount currency and failed
   assert.ok(source.includes('webhook_payment_failure_mismatch'));
 });
 
+test("payment.failed webhooks cannot downgrade captured or refunded payment states", () => {
+  assert.ok(source.includes("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed')"));
+  assert.ok(!source.includes("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'"));
+});
+
 test("Exact duplicate payment capture webhooks can recover interrupted settlement without accepting payload conflicts", () => {
   assert.ok(source.includes("amount:entity.amount??null,currency:entity.currency??null,status:entity.status??null"));
 
