@@ -333,6 +333,11 @@ test("Razorpay deposit capture verifies exactly one matching received and locked
   assert.ok(source.includes('entries.length!==2'));
 });
 
+test("Delayed capture webhooks cannot revert refunded payment states", () => {
+  assert.ok(source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed') AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
+  assert.ok(!source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'"));
+});
+
 test("Razorpay payment.failed webhooks validate exact amount currency and failed status before changing payment state", () => {
   assert.ok(source.includes('if(!entity.id||entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase()||(record.provider_payment_id&&record.provider_payment_id!==entity.id))'));
   assert.ok(source.includes('WHERE id=? AND status!=\'succeeded\''));
