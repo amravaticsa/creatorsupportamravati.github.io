@@ -243,6 +243,19 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Client quote decisions are compare-and-set and cannot race accept versus reject", () => {
+  const start = source.indexOf('const qd=p.match(/^\\/v1\\/client\\/quotes\\/');
+  const end = source.indexOf("// Client quote checkout:", start);
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes("WHERE id=? AND client_id=? AND status='sent'"));
+  assert.ok(handler.includes("valid_until>strftime('%Y-%m-%dT%H:%M:%fZ','now')"));
+  assert.ok(handler.includes("Number(decided.meta?.changes||0)!==1"));
+  assert.ok(handler.includes("quote_decision_conflict"));
+  assert.ok(handler.includes("client_quote_decision_audit_failed"));
+  assert.ok(handler.includes("quote_expiry_audit_conflict"));
+  assert.ok(!handler.includes("env.DB.batch(["));
+});
+
 test("Client and Editor checkout handle concurrent idempotency reservation conflicts without duplicate provider orders", () => {
   const clientStart = source.indexOf('const idem="client-quote:"');
   const editorStart = source.indexOf('const idem="editor-deposit:"');
