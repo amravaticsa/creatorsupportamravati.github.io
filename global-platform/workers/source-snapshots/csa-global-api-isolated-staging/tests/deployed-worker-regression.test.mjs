@@ -269,6 +269,9 @@ test("Client and Editor checkout handle concurrent idempotency reservation confl
   }
   assert.ok(clientHandler.includes('raced.provider_order_id'));
   assert.ok(editorHandler.includes('raced.provider_order_id'));
+  assert.ok(clientHandler.includes('try{await env.DB.prepare("INSERT INTO payments'));
+  assert.ok(editorHandler.includes('try{await env.DB.prepare("INSERT INTO payments'));
+  assert.ok(!editorHandler.includes('try{env.DB.prepare("INSERT INTO payments'));
 });
 
 test("Razorpay editor deposit verification always reads back exact ledger rows on retries", () => {
