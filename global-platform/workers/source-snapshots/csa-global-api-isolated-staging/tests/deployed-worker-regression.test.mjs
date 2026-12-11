@@ -285,6 +285,17 @@ test("Razorpay editor deposit verification always reads back exact ledger rows o
   assert.ok(handler.includes('deposit_ledger_readback_conflict'));
 });
 
+test("Client quote payment reservation rechecks accepted status and expiry using database time", () => {
+  const start = source.indexOf('const idem="client-quote:"');
+  const end = source.indexOf('if(m==="POST"&&p==="/v1/client/payments/razorpay/verify")', start);
+  const handler = source.slice(start, end);
+  assert.ok(handler.includes("INSERT INTO payments"));
+  assert.ok(handler.includes("SELECT ?,?,?,NULL,?,?,?,'razorpay',NULL,?,'created',? WHERE EXISTS(SELECT 1 FROM client_quotes"));
+  assert.ok(handler.includes("status='accepted' AND (valid_until IS NULL OR valid_until>strftime('%Y-%m-%dT%H:%M:%fZ','now'))"));
+  assert.ok(handler.includes("quote_not_payable"));
+  assert.ok(handler.includes("Number(reservation.meta?.changes||0)!==1"));
+});
+
 test("Razorpay client checkout awaits payment reservation before creating a provider order", () => {
   const start = source.indexOf('const idem="client-quote:"');
   const end = source.indexOf('if(m==="POST"&&p==="/v1/client/payments/razorpay/verify")', start);
