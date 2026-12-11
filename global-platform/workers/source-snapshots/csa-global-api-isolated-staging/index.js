@@ -1538,8 +1538,16 @@ async function handle(req,env){
  if(m==="POST"&&qd){
   const a=await user(req,env,["client"]),b=await req.json(),status=b.decision==="accept"?"accepted":b.decision==="reject"?"rejected":null;if(!status)return bad("Decision must be accept or reject.");
   const q=await env.DB.prepare("SELECT id,status,valid_until FROM client_quotes WHERE id=? AND client_id=?").bind(qd[1],a.id).first();if(!q||q.status!=="sent")return bad("Quote is not available for a decision.",404);
-  if(q.valid_until&&Date.parse(q.valid_until)<=Date.now()){await env.DB.prepare("UPDATE client_quotes SET status='expired' WHERE id=?").bind(q.id).run();return bad("Quote has expired.",409);}
-  await env.DB.batch([env.DB.prepare("UPDATE client_quotes SET status=?,client_decision_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='sent'").bind(status,q.id),env.DB.prepare("INSERT INTO client_quote_events(id,quote_id,actor_user_id,event_type) VALUES(?,?,?,?)").bind(uid("qev"),q.id,a.id,status)]);await log(env,a.id,"client_quote_"+status,"client_quote",q.id);return out({ok:true,status,next_step:status==="accepted"?"client_payment_checkout":"none"});
+  if(q.valid_until&&Date.parse(q.valid_until)<=Date.now()){
+   const expired=await env.DB.prepare("UPDATE client_quotes SET status='expired',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=? AND status='sent' AND valid_until IS NOT NULL AND valid_until<=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(q.id,a.id).run();
+   if(Number(expired.meta?.changes||0)===1){try{await env.DB.prepare("INSERT INTO client_quote_events(id,quote_id,actor_user_id,event_type) VALUES(?,?,?,'expired')").bind(uid("qev"),q.id,a.id).run();}catch(e){await log(env,a.id,"client_quote_expiry_audit_failed","client_quote",q.id);return bad("Quotation expiry was saved but its audit event needs reconciliation.",409,"quote_expiry_audit_conflict");}}
+   return bad("Quote has expired or its status changed. Refresh the quotation.",409,"quote_expired_or_changed");
+  }
+  const decided=await env.DB.prepare("UPDATE client_quotes SET status=?,client_decision_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND client_id=? AND status='sent' AND (valid_until IS NULL OR valid_until>strftime('%Y-%m-%dT%H:%M:%fZ','now'))").bind(status,q.id,a.id).run();
+  if(Number(decided.meta?.changes||0)!==1)return bad("This quotation decision was already recorded or changed concurrently. Refresh the quotation before retrying.",409,"quote_decision_conflict");
+  try{await env.DB.prepare("INSERT INTO client_quote_events(id,quote_id,actor_user_id,event_type) VALUES(?,?,?,?)").bind(uid("qev"),q.id,a.id,status).run();}
+  catch(e){await log(env,a.id,"client_quote_decision_audit_failed","client_quote",q.id,{decision:status});return bad("The quotation decision was saved, but its audit event needs reconciliation.",409,"quote_decision_audit_conflict");}
+  await log(env,a.id,"client_quote_"+status,"client_quote",q.id);return out({ok:true,status,next_step:status==="accepted"?"client_payment_checkout":"none"});
  }
 
  // Client quote checkout: staging is explicitly restricted to Razorpay Test Mode.
