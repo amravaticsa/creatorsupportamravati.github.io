@@ -282,6 +282,17 @@ test("Razorpay editor deposit verification always reads back exact ledger rows o
   assert.ok(handler.includes('deposit_ledger_readback_conflict'));
 });
 
+test("Razorpay client checkout awaits payment reservation before creating a provider order", () => {
+  const start = source.indexOf('const idem="client-quote:"');
+  const end = source.indexOf('if(m==="POST"&&p==="/v1/client/payments/razorpay/verify")', start);
+  const handler = source.slice(start, end);
+  const reservation = handler.indexOf('const paymentId=uid("pay");');
+  const providerOrder = handler.indexOf('let orderRes;try{orderRes=await fetch("https://api.razorpay.com/v1/orders"');
+  assert.ok(reservation >= 0 && providerOrder > reservation);
+  assert.ok(handler.slice(reservation, providerOrder).includes('try{await env.DB.prepare("INSERT INTO payments'));
+  assert.ok(!handler.slice(reservation, providerOrder).includes('.run();}\n  catch(e)'));
+});
+
 test("Razorpay client checkout blocks new orders when existing quote payments exceed total", () => {
   assert.ok(source.includes('if(paid>Number(quote.total_amount_minor))'));
   assert.ok(source.includes('Finance reconciliation is required before another checkout.'));
