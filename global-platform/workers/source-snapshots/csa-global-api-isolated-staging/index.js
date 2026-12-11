@@ -1950,7 +1950,7 @@ async function handle(req,env){
    }
   }else if(event==="payment.failed"){
    if(!entity.id||entity.status!=="failed"||entity.amount!==record.amount_minor||String(entity.currency||"").toUpperCase()!==String(record.currency||"").toUpperCase()||(record.provider_payment_id&&record.provider_payment_id!==entity.id))return bad("Failed webhook payment identity, amount, currency or status mismatch.",409,"webhook_payment_failure_mismatch");
-   await env.DB.prepare("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'").bind(record.id).run();
+   await env.DB.prepare("UPDATE payments SET status='failed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed')").bind(record.id).run();
   }
   return out({ok:true,processed:true});
  }
