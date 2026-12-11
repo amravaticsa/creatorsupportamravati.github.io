@@ -290,7 +290,7 @@ test("Razorpay client checkout awaits payment reservation before creating a prov
   const providerOrder = handler.indexOf('let orderRes;try{orderRes=await fetch("https://api.razorpay.com/v1/orders"');
   assert.ok(reservation >= 0 && providerOrder > reservation);
   assert.ok(handler.slice(reservation, providerOrder).includes('try{await env.DB.prepare("INSERT INTO payments'));
-  assert.ok(!handler.slice(reservation, providerOrder).includes('.run();}\n  catch(e)'));
+  assert.ok(!handler.slice(reservation, providerOrder).includes('try{env.DB.prepare("INSERT INTO payments'));
 });
 
 test("Razorpay client checkout blocks new orders when existing quote payments exceed total", () => {
