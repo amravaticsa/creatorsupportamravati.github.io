@@ -243,6 +243,21 @@ test("Finance reconciliation detects editor deposit refund webhook payment ident
   assert.ok(source.includes("e.payment_id!=r.payment_id ORDER BY e.processed_at DESC LIMIT 100"));
 });
 
+test("Client and Editor checkout handle concurrent idempotency reservation conflicts without duplicate provider orders", () => {
+  const clientStart = source.indexOf('const idem="client-quote:"');
+  const editorStart = source.indexOf('const idem="editor-deposit:"');
+  const clientHandler = source.slice(clientStart, source.indexOf('if(m==="POST"&&p==="/v1/client/payments/razorpay/verify")', clientStart));
+  const editorHandler = source.slice(editorStart, source.indexOf('if(m==="POST"&&p==="/v1/payments/razorpay/verify")', editorStart));
+  for (const handler of [clientHandler, editorHandler]) {
+    assert.ok(handler.includes('if(!String(e.message||"").includes("UNIQUE"))throw e'));
+    assert.ok(handler.includes('WHERE idempotency_key=?'));
+    assert.ok(handler.includes('payment_order_reservation_conflict'));
+    assert.ok(handler.includes('Number(raced.amount_minor)'));
+  }
+  assert.ok(clientHandler.includes('raced.provider_order_id'));
+  assert.ok(editorHandler.includes('raced.provider_order_id'));
+});
+
 test("Razorpay editor deposit verification always reads back exact ledger rows on retries", () => {
   const start = source.indexOf('if(m==="POST"&&p==="/v1/payments/razorpay/verify"){');
   const end = source.indexOf('if(m==="POST"&&p==="/v1/webhooks/razorpay"){', start);
