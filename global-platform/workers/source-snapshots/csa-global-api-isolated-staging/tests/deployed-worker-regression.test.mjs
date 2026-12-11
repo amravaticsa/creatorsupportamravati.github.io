@@ -269,7 +269,7 @@ test("Client and Editor checkout handle concurrent idempotency reservation confl
   }
   assert.ok(clientHandler.includes('raced.provider_order_id'));
   assert.ok(editorHandler.includes('raced.provider_order_id'));
-  assert.ok(clientHandler.includes('try{await env.DB.prepare("INSERT INTO payments'));
+  assert.ok(clientHandler.includes('const reservation=await env.DB.prepare("INSERT INTO payments'));
   assert.ok(editorHandler.includes('try{await env.DB.prepare("INSERT INTO payments'));
   assert.ok(!editorHandler.includes('try{env.DB.prepare("INSERT INTO payments'));
 });
@@ -303,7 +303,7 @@ test("Razorpay client checkout awaits payment reservation before creating a prov
   const reservation = handler.indexOf('const paymentId=uid("pay");');
   const providerOrder = handler.indexOf('let orderRes;try{orderRes=await fetch("https://api.razorpay.com/v1/orders"');
   assert.ok(reservation >= 0 && providerOrder > reservation);
-  assert.ok(handler.slice(reservation, providerOrder).includes('try{await env.DB.prepare("INSERT INTO payments'));
+  assert.ok(handler.slice(reservation, providerOrder).includes('const reservation=await env.DB.prepare("INSERT INTO payments'));
   assert.ok(!handler.slice(reservation, providerOrder).includes('try{env.DB.prepare("INSERT INTO payments'));
 });
 
