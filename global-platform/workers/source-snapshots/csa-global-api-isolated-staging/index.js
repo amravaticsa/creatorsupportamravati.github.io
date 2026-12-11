@@ -1745,7 +1745,7 @@ async function handle(req,env){
   const prior=await env.DB.prepare("SELECT id,provider_order_id,amount_minor,currency,status FROM payments WHERE idempotency_key=?").bind(idem).first();
   if(prior){if(prior.provider_order_id&&["created","pending"].includes(prior.status))return out({ok:true,key_id:env.RAZORPAY_KEY_ID,order_id:prior.provider_order_id,amount:prior.amount_minor,currency:prior.currency,payment_id:prior.id,checkout_name:"CSA Global",description:"Project-specific editor security deposit"});return bad("A previous Editor deposit attempt is pending or failed and requires provider reconciliation before retry.",409,"payment_order_reconciliation_required");}
   const paymentId=uid("pay");
-  try{env.DB.prepare("INSERT INTO payments(id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_order_id,idempotency_key,status) VALUES(?,?,?,?, 'editor_security_deposit',?,?, 'razorpay',NULL,?,'created')").bind(paymentId,a.id,offer.project_id,offer.id,offer.deposit_amount_minor,offer.deposit_currency,idem).run();}
+  try{await env.DB.prepare("INSERT INTO payments(id,user_id,project_id,offer_id,payment_type,amount_minor,currency,provider,provider_order_id,idempotency_key,status) VALUES(?,?,?,?, 'editor_security_deposit',?,?, 'razorpay',NULL,?,'created')").bind(paymentId,a.id,offer.project_id,offer.id,offer.deposit_amount_minor,offer.deposit_currency,idem).run();}
   catch(e){
    if(!String(e.message||"").includes("UNIQUE"))throw e;
    const raced=await env.DB.prepare("SELECT id,provider_order_id,amount_minor,currency,status FROM payments WHERE idempotency_key=?").bind(idem).first();
