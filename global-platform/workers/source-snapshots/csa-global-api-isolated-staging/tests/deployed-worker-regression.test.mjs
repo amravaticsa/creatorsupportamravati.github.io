@@ -335,7 +335,12 @@ test("Razorpay deposit capture verifies exactly one matching received and locked
 
 test("Delayed capture webhooks cannot revert refunded payment states", () => {
   assert.ok(source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed') AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
-  assert.ok(!source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='succeeded'"));
+  assert.ok(source.includes("WHERE id=? AND status IN ('created','pending','failed')"));
+});
+
+test("Editor deposit verification and captured webhooks cannot resurrect refunded payments", () => {
+  assert.ok(source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed') AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
+  assert.ok(source.includes("UPDATE payments SET provider_payment_id=?,status='succeeded',verified_at=COALESCE(verified_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status IN ('created','pending','failed') AND (provider_payment_id IS NULL OR provider_payment_id=?)"));
 });
 
 test("Razorpay payment.failed webhooks validate exact amount currency and failed status before changing payment state", () => {
