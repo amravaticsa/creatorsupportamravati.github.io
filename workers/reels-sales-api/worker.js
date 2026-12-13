@@ -1,7 +1,8 @@
 const GRAPH_VERSION = "v26.0";
 const PRICE_PAISE = { basic: 29900, advanced: 59900 };
 const ORIGIN = "https://creatorsupportamravati.in";
-const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const CORS_HEADERS = {"access-control-allow-origin":"https://creatorsupportamravati.in","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"};
+const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...CORS_HEADERS}});
 const money = p => "₹" + (Number(p)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const enc = new TextEncoder();
 async function hmac(secret, message) {
@@ -12,7 +13,7 @@ async function hmac(secret, message) {
 function equal(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
 function clean(v,max=500){return String(v||"").trim().slice(0,max);}
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);}
-function code(){return "CSA-RL-"+crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();}
+function code(){return "CSA-RL-"+crypto.randomUUID().replace(/-/g,"").toUpperCase();}
 async function sendText(env,to,body){
   const r=await fetch("https://graph.facebook.com/"+GRAPH_VERSION+"/"+env.WHATSAPP_PHONE_NUMBER_ID+"/messages",{
     method:"POST",headers:{authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"content-type":"application/json"},
