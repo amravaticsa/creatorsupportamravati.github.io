@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Reels Editing Services & Pricing | Creator Support Amravati</title>
+<meta name="description" content="Book Basic Reels Editing at ₹299 per Reel or Advanced Reels Editing at ₹599 per Reel. Get an instant quotation and pay 50% advance securely with Razorpay.">
+<link rel="stylesheet" href="assets/css/style.css?v=20261213-reels-funnel">
+<style>
+.rf-wrap{max-width:850px;margin:42px auto;padding:18px}.rf-card{background:#fff;border:1px solid #e7eaf0;border-radius:18px;padding:26px;box-shadow:0 12px 34px rgba(20,35,60,.07)}.rf-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.rf-choice{display:block;border:1px solid #d7deea;border-radius:12px;padding:16px;cursor:pointer}.rf-choice:has(input:checked){border-color:#0f9d8c;background:#f0faf8}.rf-choice input{margin-right:8px}.rf-price{font-size:27px;font-weight:800;margin:8px 0}.rf-field{display:block;font-weight:650;margin:16px 0 7px}.rf-field input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #ccd3df;border-radius:9px;font:inherit}.rf-quote{background:#f5f7fa;border-radius:12px;padding:16px;margin-top:20px}.rf-quote p{display:flex;justify-content:space-between;gap:12px;margin:8px 0}.rf-total{font-size:20px;font-weight:800;border-top:1px solid #dce2ea;padding-top:12px}.rf-btn{width:100%;border:0;border-radius:10px;background:#111;color:#fff;font:inherit;font-weight:750;padding:15px;margin-top:20px;cursor:pointer}.rf-btn:disabled{opacity:.55;cursor:not-allowed}.rf-note{font-size:14px;color:#626b79;line-height:1.6}.rf-status{display:none;padding:12px;border-radius:9px;margin-top:15px;line-height:1.5}.rf-status.show{display:block}.rf-status.error{background:#fff0ef;color:#9a2118}.rf-status.info{background:#eef5ff;color:#174b8a}.rf-status.ok{background:#edf9f1;color:#176b35}
+@media(max-width:600px){.rf-grid{grid-template-columns:1fr}.rf-card{padding:19px}}
+</style>
+</head>
+<body>
+<main class="rf-wrap">
+<div class="rf-card">
+<span class="section-kicker">Creator Support Amravati · Reels Editing</span>
+<h1>Professional Reels Editing</h1>
+<p>Choose your editing package and number of Reels. Your fixed-rate quotation and 50% advance will be calculated automatically.</p>
+<div class="rf-grid" role="radiogroup" aria-label="Editing package">
+<label class="rf-choice"><input type="radio" name="package" value="basic" checked><strong>Basic Editing</strong><div class="rf-price">₹299 <small>/ Reel</small></div><span class="rf-note">Clean cuts, basic transitions, music sync and standard export.</span></label>
+<label class="rf-choice"><input type="radio" name="package" value="advanced"><strong>Advanced Editing</strong><div class="rf-price">₹599 <small>/ Reel</small></div><span class="rf-note">Enhanced pacing, advanced transitions, effects and polished visual treatment.</span></label>
+</div>
+<label class="rf-field" for="quantity">Number of Reels</label>
+<input id="quantity" type="number" min="1" max="100" step="1" value="1" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #ccd3df;border-radius:9px;font:inherit">
+<section class="rf-quote" aria-live="polite">
+<h2 style="margin-top:0">Your quotation</h2>
+<p><span>Package</span><strong id="packageName">Basic Editing</strong></p>
+<p><span>Rate per Reel</span><strong id="rate">₹299</strong></p>
+<p><span>Quantity</span><strong id="qtyText">1</strong></p>
+<p class="rf-total"><span>Total project amount</span><strong id="total">₹299</strong></p>
+<p><span>50% advance due now</span><strong id="advance">₹149.50</strong></p>
+<p><span>Balance before final delivery</span><strong id="balance">₹149.50</strong></p>
+<p class="rf-note">Rates are fixed per Reel for the selected package. Any requirement outside the listed package will be quoted separately and requires your approval before work begins.</p>
+</section>
+<h2>Customer details</h2>
+<form id="reelsForm">
+<label class="rf-field" for="customerName">Full name</label><input id="customerName" name="name" maxlength="80" autocomplete="name" required>
+<label class="rf-field" for="customerEmail">Email address</label><input id="customerEmail" name="email" type="email" maxlength="120" autocomplete="email" required>
+<label class="rf-field" for="customerPhone">Mobile / WhatsApp number</label><input id="customerPhone" name="phone" type="tel" maxlength="16" autocomplete="tel" required>
+<label style="display:flex;gap:9px;align-items:flex-start;margin-top:16px"><input id="whatsappOptIn" type="checkbox"><span class="rf-note">I agree to receive order and payment updates from CSA on WhatsApp.</span></label>
+<button class="rf-btn" id="payButton" type="submit">Pay 50% advance with Razorpay</button>
+</form>
+<div id="status" class="rf-status" role="status" aria-live="polite"></div>
+<p class="rf-note">Your order is confirmed only after payment is verified by CSA's server. The remaining 50% is payable before final delivery. For help: <a href="tel:+919225515679">+91 92255 15679</a> · <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a>.</p>
+</div>
+</main>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function(){
+const API="https://csa-payment-api.creatorsupportamravati.workers.dev";
+const form=document.getElementById("reelsForm"),btn=document.getElementById("payButton"),status=document.getElementById("status");
+const prices={basic:299,advanced:599};
+const rupees=n=>"₹"+Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+function selected(){return document.querySelector('input[name="package"]:checked').value}
+function quote(){const type=selected(),qty=Math.max(1,Math.min(100,Math.floor(Number(document.getElementById("quantity").value)||1))),rate=prices[type],total=rate*qty,advance=Math.round(total*50)/100;document.getElementById("quantity").value=qty;document.getElementById("packageName").textContent=type==="basic"?"Basic Editing":"Advanced Editing";document.getElementById("rate").textContent=rupees(rate);document.getElementById("qtyText").textContent=qty;document.getElementById("total").textContent=rupees(total);document.getElementById("advance").textContent=rupees(advance);document.getElementById("balance").textContent=rupees(total-advance);return {type,qty,rate,total,advance};}
+document.querySelectorAll('input[name="package"]').forEach(x=>x.addEventListener("change",quote));document.getElementById("quantity").addEventListener("input",quote);quote();
+function message(t,k){status.textContent=t;status.className="rf-status show "+k}
+async function post(path,data){const r=await fetch(API+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(data)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||"Payment service error");return j}
+fetch(API+"/health").then(r=>r.json()).then(x=>{if(!x.configured){btn.disabled=true;message("Razorpay setup is not currently available. Please contact CSA to arrange your order.","info")}}).catch(()=>{btn.disabled=true;message("Payment service is unavailable. Please contact CSA before retrying.","error")});
+form.addEventListener("submit",async e=>{e.preventDefault();const q=quote();if(!window.Razorpay){message("Razorpay Checkout did not load. Refresh and try again.","error");return}btn.disabled=true;btn.textContent="Creating secure order…";try{
+const draftCode="DRAFT-"+Array.from(crypto.getRandomValues(new Uint8Array(6))).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+const order=await post("/api/create-order",{totalAmount:q.total,paymentType:"advance",draftCode,name:document.getElementById("customerName").value.trim(),email:document.getElementById("customerEmail").value.trim(),contact:document.getElementById("customerPhone").value.trim(),whatsappOptIn:document.getElementById("whatsappOptIn").checked});
+const options={key:order.keyId,amount:order.amount,currency:order.currency,name:order.businessName,description:q.qty+" × "+(q.type==="basic"?"Basic":"Advanced")+" Reels Editing · 50% advance",order_id:order.orderId,prefill:{name:document.getElementById("customerName").value,email:document.getElementById("customerEmail").value,contact:document.getElementById("customerPhone").value},theme:{color:"#0F9D8C"},handler:async function(response){message("Payment submitted. Verifying securely…","info");try{const v=await post("/api/verify-payment",response);if(!v.verified||!v.recorded)throw new Error(v.message||v.error||"Payment needs manual reconciliation");form.style.display="none";message("Advance payment verified. Payment ID: "+v.paymentId+". CSA will contact you to collect the footage and editing instructions. Keep this payment ID for reference.","ok")}catch(err){message("Payment could not be fully reconciled automatically: "+err.message+". Do not pay again. Contact CSA with payment ID "+response.razorpay_payment_id,"error")}btn.disabled=false;btn.textContent="Pay 50% advance with Razorpay"},modal:{ondismiss:function(){btn.disabled=false;btn.textContent="Pay 50% advance with Razorpay";message("Checkout closed. No payment confirmation has been recorded.","info")}}};
+const checkout=new Razorpay(options);checkout.on("payment.failed",r=>{message("Payment failed: "+(r.error?.description||"Please try again or contact CSA."),"error");btn.disabled=false;btn.textContent="Pay 50% advance with Razorpay"});checkout.open();
+}catch(err){message(err.message,"error");btn.disabled=false;btn.textContent="Pay 50% advance with Razorpay"}});
+})();
+</script>
+</body></html>
