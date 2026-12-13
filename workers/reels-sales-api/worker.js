@@ -230,7 +230,7 @@ async function adminAction(request,env){
   }
   if(b.action==="status"){
     const transitions={
-      editing:{from:["advance_paid","editing_started"],to:"editing_started"},
+      editing:{from:["advance_paid","editing_started","preview_shared"],to:"editing_started"},
       preview:{from:["editing_started","preview_shared"],to:"preview_shared"},
       delivered:{from:["fully_paid","delivered"],to:"delivered"}
     };
