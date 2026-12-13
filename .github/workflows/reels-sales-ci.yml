@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'workers/reels-sales-api/**'
+      - 'reels-editing.html'
       - 'migrations/0001_reels_sales.sql'
       - 'migrations/0002_reels_inbound_dedup.sql'
       - 'migrations/0003_reels_checkout_orders.sql'
@@ -60,7 +61,20 @@ jobs:
           db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
           second = db.execute("SELECT changes()").fetchone()[0]
           assert first == 1 and second == 0, (first, second)
-          print('Inbound WhatsApp webhook deduplication passed')
+          print('Inbound WhatsApp webhook deduplication and Checkout schema passed')
+          PY
+      - name: Validate website-to-WhatsApp booking path
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          page = Path('reels-editing.html').read_text()
+          worker = Path('workers/reels-sales-api/worker.js').read_text()
+          assert 'https://wa.me/919225515679?text=' in page
+          assert 'BOOK_REELS|' in page
+          assert 'BOOK_REELS\\\\|' in worker or 'BOOK_REELS\\|' in worker
+          assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
+          assert '/api/create-order' not in page
+          print('Public Reels page routes bookings into the WhatsApp funnel; no legacy direct-payment bypass.')
           PY
       - name: Smoke-test deployed staging Worker
         run: |
