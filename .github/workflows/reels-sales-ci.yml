@@ -4,6 +4,7 @@ on:
     paths:
       - 'workers/reels-sales-api/**'
       - 'reels-editing.html'
+      - 'reels-sales-admin.html'
       - 'migrations/0001_reels_sales.sql'
       - 'migrations/0002_reels_inbound_dedup.sql'
       - 'migrations/0003_reels_checkout_orders.sql'
@@ -70,6 +71,7 @@ jobs:
           from pathlib import Path
           page = Path('reels-editing.html').read_text()
           worker = Path('workers/reels-sales-api/worker.js').read_text()
+          admin = Path('reels-sales-admin.html').read_text()
           assert 'https://wa.me/919225515679?text=' in page
           assert 'const booking=msg.match(' in worker
           assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
@@ -77,6 +79,9 @@ jobs:
           assert 'delivered:{from:["fully_paid","delivered"]' in worker
           assert 'balance_due' in worker and 'UPDATE reels_orders SET status=?' in worker
           assert 'Please enter your full name to continue.' in worker
+          assert 'fully_paid' in worker and 'advance_paid' in worker and 'preview_shared' in worker
+          assert 'o.status!==\"fully_paid\"' not in admin
+          assert 'includes(o.status)' in admin
           print('WhatsApp booking route, legacy payment bypass removal and paid-delivery state guards passed.')
           PY
       - name: Smoke-test deployed staging Worker
