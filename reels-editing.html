@@ -35,19 +35,39 @@
 <p><span>Balance before final delivery</span><strong id="balance">₹149.50</strong></p>
 <p class="rf-note">Rates are fixed per Reel for the selected package. Any requirement outside the listed package will be quoted separately and requires your approval before work begins.</p>
 </section>
-<h2>Customer details</h2>
-<form id="reelsForm">
-<label class="rf-field" for="customerName">Full name</label><input id="customerName" name="name" maxlength="80" autocomplete="name" required>
-<label class="rf-field" for="customerEmail">Email address</label><input id="customerEmail" name="email" type="email" maxlength="120" autocomplete="email" required>
-<label class="rf-field" for="customerPhone">Mobile / WhatsApp number</label><input id="customerPhone" name="phone" type="tel" maxlength="16" autocomplete="tel" required>
-<label style="display:flex;gap:9px;align-items:flex-start;margin-top:16px"><input id="whatsappOptIn" type="checkbox"><span class="rf-note">I agree to receive order and payment updates from CSA on WhatsApp.</span></label>
-<button class="rf-btn" id="payButton" type="submit">Pay 50% advance with Razorpay</button>
-</form>
+<p class="rf-note">Continue on WhatsApp to confirm your editing brief, receive the final quotation and get your secure Razorpay checkout link. No payment is taken on this page.</p>
+<button class="rf-btn" id="whatsappBook" type="button">Continue booking on WhatsApp</button>
 <div id="status" class="rf-status" role="status" aria-live="polite"></div>
-<p class="rf-note">Your order is confirmed only after payment is verified by CSA's server. The remaining 50% is payable before final delivery. For help: <a href="tel:+919225515679">+91 92255 15679</a> · <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a>.</p>
+<p class="rf-note">Your order is confirmed only after CSA verifies your payment. The remaining 50% is payable before final delivery. For help: <a href="tel:+919225515679">+91 92255 15679</a> · <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a>.</p>
 </div>
 </main>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+(function(){
+const prices={basic:299,advanced:599};
+const rupees=n=>"₹"+Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+function selected(){return document.querySelector('input[name="package"]:checked').value}
+function quote(){
+ const type=selected(),qty=Math.max(1,Math.min(50,Math.floor(Number(document.getElementById("quantity").value)||1))),rate=prices[type],total=rate*qty,advance=Math.round(total*50)/100;
+ document.getElementById("quantity").value=qty;
+ document.getElementById("packageName").textContent=type==="basic"?"Basic Editing":"Advanced Editing";
+ document.getElementById("rate").textContent=rupees(rate);
+ document.getElementById("qtyText").textContent=qty;
+ document.getElementById("total").textContent=rupees(total);
+ document.getElementById("advance").textContent=rupees(advance);
+ document.getElementById("balance").textContent=rupees(total-advance);
+ return {type,qty};
+}
+document.querySelectorAll('input[name="package"]').forEach(x=>x.addEventListener("change",quote));
+document.getElementById("quantity").addEventListener("input",quote);
+quote();
+document.getElementById("whatsappBook").addEventListener("click",()=>{
+ const q=quote();
+ const code="BOOK_REELS|"+q.type+"|"+q.qty;
+ const url="https://wa.me/919225515679?text="+encodeURIComponent(code);
+ window.location.href=url;
+});
+})();
+</script>
 <script>
 (function(){
 const API="https://csa-payment-api.creatorsupportamravati.workers.dev";
