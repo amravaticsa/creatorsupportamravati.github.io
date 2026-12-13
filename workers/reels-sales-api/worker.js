@@ -271,7 +271,7 @@ async function adminAction(request,env){
 export default {async fetch(request,env){
   const url=new URL(request.url);
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:CORS_HEADERS});
-  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),paymentApiConfigured:!!(env.CSA_PAYMENT_API_URL||true),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
+  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),paymentApiEndpointConfigured:!!(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev"),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
   if(url.pathname==="/api/whatsapp-webhook"&&request.method==="GET"){
     const q=url.searchParams,challenge=q.get("hub.challenge");
     if(q.get("hub.mode")==="subscribe"&&env.META_VERIFY_TOKEN&&equal(q.get("hub.verify_token"),env.META_VERIFY_TOKEN)&&challenge)return new Response(challenge,{headers:{"content-type":"text/plain"}});
