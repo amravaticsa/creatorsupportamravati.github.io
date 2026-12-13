@@ -108,6 +108,18 @@ async function begin(env,wa){
 }
 async function handleMessage(env,wa,text){
   const msg=clean(text,1000),lower=msg.toLowerCase();
+  const booking=msg.match(/^BOOK_REELS\\|(basic|advanced)\\|(\\d{1,2})$/i);
+  if(booking){
+    const quantity=Number(booking[2]);
+    if(quantity>=1&&quantity<=50){
+      const pkg=booking[1].toLowerCase();
+      const rate=PRICE_PAISE[pkg];
+      const data={package:pkg,quantity,rate_paise:rate,total_paise:quantity*rate};
+      await env.DB.prepare("INSERT INTO reels_conversations (wa_id,state,data_json,updated_at) VALUES (?,'name',?,CURRENT_TIMESTAMP) ON CONFLICT(wa_id) DO UPDATE SET state='name',data_json=excluded.data_json,updated_at=CURRENT_TIMESTAMP").bind(wa,JSON.stringify(data)).run();
+      await sendText(env,wa,"Welcome to Creator Support Amravati! 🎬\\n\\nSelected: "+(pkg==="basic"?"Basic Editing — ₹299/Reel":"Advanced Editing — ₹599/Reel")+"\\nQuantity: "+quantity+" Reel(s)\\nEstimated total: "+money(data.total_paise)+"\\n\\nPlease enter your full name to continue.");
+      return;
+    }
+  }
   if(["hi","hello","hey","start","menu","reels","price","pricing"].includes(lower)){await begin(env,wa);return;}
   let row=await env.DB.prepare("SELECT state,data_json FROM reels_conversations WHERE wa_id=?").bind(wa).first();
   if(!row){await begin(env,wa);return;}
