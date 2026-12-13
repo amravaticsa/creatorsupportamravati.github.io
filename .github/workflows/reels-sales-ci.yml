@@ -38,3 +38,14 @@ jobs:
               pass
           print('D1 migration and quantity constraints passed')
           PY
+      - name: Smoke-test deployed staging Worker
+        run: |
+          node - <<'JS'
+          const r = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/health');
+          if (!r.ok) throw new Error('Staging Worker health endpoint returned HTTP ' + r.status);
+          const j = await r.json();
+          if (j.ok !== true || j.service !== 'CSA Reels WhatsApp Sales' || j.databaseConfigured !== true) {
+            throw new Error('Staging Worker health check failed: ' + JSON.stringify(j));
+          }
+          console.log('Staging Worker is live and D1 binding is present. External payment and WhatsApp secrets still require configuration.');
+          JS
