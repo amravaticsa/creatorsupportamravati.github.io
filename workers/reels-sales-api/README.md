@@ -37,7 +37,7 @@ POST `/api/admin/order`, header `Authorization: Bearer <CSA_ADMIN_TOKEN>`
 - `{"orderCode":"CSA-RL-...","action":"balance_link"}` (only after verified advance payment)
 
 ## Safety / rollout
-Do not bind the live D1 or replace an existing Worker until the migration has been reviewed and applied with a backup. Test Meta signature validation, Razorpay webhook signatures, duplicate webhook delivery, wrong amounts, and admin authentication in staging before production. The existing payment worker is not replaced by this worker.
+Do not bind the live D1 or replace an existing Worker until the migration has been reviewed and applied with a backup. Test Meta signature validation, duplicate WhatsApp webhook delivery, Razorpay Checkout signature/capture verification through the shared Payment API, wrong amounts, and admin authentication in staging before production. The existing payment worker is not replaced by this worker.
 
 
 ## Current activation status
