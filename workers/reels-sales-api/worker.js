@@ -1,0 +1,181 @@
+const GRAPH_VERSION = "v26.0";
+const PRICE_PAISE = { basic: 29900, advanced: 59900 };
+const ORIGIN = "https://creatorsupportamravati.in";
+const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const money = p => "₹" + (Number(p)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const enc = new TextEncoder();
+async function hmac(secret, message) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, typeof message === "string" ? enc.encode(message) : message);
+  return [...new Uint8Array(sig)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function equal(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
+function clean(v,max=500){return String(v||"").trim().slice(0,max);}
+function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);}
+function code(){return "CSA-RL-"+crypto.randomUUID().replace(/-/g,"").slice(0,10).toUpperCase();}
+async function sendText(env,to,body){
+  const r=await fetch("https://graph.facebook.com/"+GRAPH_VERSION+"/"+env.WHATSAPP_PHONE_NUMBER_ID+"/messages",{
+    method:"POST",headers:{authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"content-type":"application/json"},
+    body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to,type:"text",text:{preview_url:true,body}})
+  });
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error?.message||"WhatsApp send failed ("+r.status+")");
+  return j;
+}
+async function sendTemplate(env,to,name,params=[]){
+  if(!name) return false;
+  const components=params.length?[{type:"body",parameters:params.map(v=>({type:"text",text:String(v)}))}]:[];
+  const r=await fetch("https://graph.facebook.com/"+GRAPH_VERSION+"/"+env.WHATSAPP_PHONE_NUMBER_ID+"/messages",{
+    method:"POST",headers:{authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"content-type":"application/json"},
+    body:JSON.stringify({messaging_product:"whatsapp",to,type:"template",template:{name,language:{code:env.WHATSAPP_TEMPLATE_LANGUAGE||"en"},components}})
+  });
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error?.message||"WhatsApp template failed");}
+  return true;
+}
+async function razorpay(env,path,body){
+  const auth="Basic "+btoa(env.RAZORPAY_KEY_ID+":"+env.RAZORPAY_KEY_SECRET);
+  const r=await fetch("https://api.razorpay.com/v1/"+path,{method:"POST",headers:{authorization:auth,"content-type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error?.description||"Razorpay request failed ("+r.status+")");
+  return j;
+}
+async function createLink(env,order,kind){
+  const amount=kind==="advance"?Number(order.advance_paise):Number(order.balance_paise);
+  if(amount<=0) throw new Error("No balance is due");
+  const link=await razorpay(env,"payment_links",{amount,currency:"INR",accept_partial:false,description:"CSA Reels Editing "+kind+" · "+order.order_code,reference_id:order.order_code+"-"+kind,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},notify:{sms:false,email:false},reminder_enable:false,notes:{order_id:order.id,order_code:order.order_code,payment_stage:kind,package:order.package,quantity:String(order.quantity)}});
+  if(kind==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(link.id,order.id).run();
+  else await env.DB.prepare("UPDATE reels_orders SET balance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(link.id,order.id).run();
+  return link;
+}
+async function begin(env,wa){
+  await env.DB.prepare("INSERT INTO reels_conversations (wa_id,state,data_json,updated_at) VALUES (?,'package','{}',CURRENT_TIMESTAMP) ON CONFLICT(wa_id) DO UPDATE SET state='package',data_json='{}',updated_at=CURRENT_TIMESTAMP").bind(wa).run();
+  await sendText(env,wa,"Welcome to Creator Support Amravati! 🎬\n\nReels Editing packages:\n1️⃣ Basic Editing — ₹299 per Reel\n2️⃣ Advanced Editing — ₹599 per Reel\n\nReply 1 or 2 to select your package.\nType MENU anytime to restart.");
+}
+async function handleMessage(env,wa,text){
+  const msg=clean(text,1000),lower=msg.toLowerCase();
+  if(["hi","hello","hey","start","menu","reels","price","pricing"].includes(lower)){await begin(env,wa);return;}
+  let row=await env.DB.prepare("SELECT state,data_json FROM reels_conversations WHERE wa_id=?").bind(wa).first();
+  if(!row){await begin(env,wa);return;}
+  let data={};try{data=JSON.parse(row.data_json||"{}")}catch{}
+  const save=async(state)=>env.DB.prepare("UPDATE reels_conversations SET state=?,data_json=?,updated_at=CURRENT_TIMESTAMP WHERE wa_id=?").bind(state,JSON.stringify(data),wa).run();
+  if(lower==="cancel"){await begin(env,wa);return;}
+  if(row.state==="package"){
+    if(!["1","2","basic","advanced"].includes(lower)){await sendText(env,wa,"Please reply 1 for Basic (₹299/Reel) or 2 for Advanced (₹599/Reel).");return;}
+    data.package=(lower==="1"||lower==="basic")?"basic":"advanced";
+    await save("quantity");
+    await sendText(env,wa,"Selected: "+(data.package==="basic"?"Basic Editing — ₹299/Reel":"Advanced Editing — ₹599/Reel")+"\n\nHow many Reels do you need? Reply with a number from 1 to 50.");
+    return;
+  }
+  if(row.state==="quantity"){
+    const q=Number(msg);
+    if(!Number.isInteger(q)||q<1||q>50){await sendText(env,wa,"Enter a whole number from 1 to 50.");return;}
+    data.quantity=q;data.rate_paise=PRICE_PAISE[data.package];data.total_paise=q*data.rate_paise;
+    await save("name");await sendText(env,wa,"Great. Your estimated total is "+money(data.total_paise)+".\n\nPlease enter your full name.");
+    return;
+  }
+  if(row.state==="name"){
+    if(msg.length<2){await sendText(env,wa,"Please enter your full name.");return;}
+    data.name=msg;await save("email");await sendText(env,wa,"Thanks, "+data.name+". Please enter your email address for the order receipt.");
+    return;
+  }
+  if(row.state==="email"){
+    if(!validEmail(msg)){await sendText(env,wa,"That email does not look valid. Please enter a valid email address.");return;}
+    data.email=msg;await save("brief");await sendText(env,wa,"Briefly describe the Reel editing you need (captions, music, logo, reference style, etc.). If you have no special instructions, reply NONE.");
+    return;
+  }
+  if(row.state==="brief"){
+    data.brief=lower==="none"?"No additional instructions":msg;
+    const id=crypto.randomUUID(),orderCode=code(),rate=PRICE_PAISE[data.package],total=data.quantity*rate,advance=Math.round(total/2),balance=total-advance;
+    await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief).run();
+    const order={id,order_code:orderCode,wa_id:wa,customer_name:data.name,customer_email:data.email,package:data.package,quantity:data.quantity,rate_paise:rate,total_paise:total,advance_paise:advance,balance_paise:balance};
+    const link=await createLink(env,order,"advance");
+    await save("ordered");
+    await sendText(env,wa,"Your CSA quotation is ready ✅\n\nOrder: "+orderCode+"\nPackage: "+(data.package==="basic"?"Basic Editing":"Advanced Editing")+"\nQuantity: "+data.quantity+" Reel(s)\nRate: "+money(rate)+" / Reel\nTotal: "+money(total)+"\n50% advance: "+money(advance)+"\nBalance before final delivery: "+money(balance)+"\n\nPay your advance securely using Razorpay:\n"+link.short_url+"\n\nYour order is confirmed after Razorpay confirms the payment. Reply MENU to start another quotation.");
+    return;
+  }
+  if(row.state==="ordered"){
+    await sendText(env,wa,"Your order is in our system. If you have already paid, please wait for the verified payment confirmation. To create another quotation, reply MENU.");
+    return;
+  }
+  await begin(env,wa);
+}
+async function inbound(env,payload){
+  for(const entry of payload.entry||[]) for(const change of entry.changes||[]){
+    const value=change.value||[];
+    for(const m of value.messages||[]){
+      const wa=String(m.from||"");
+      if(!/^\d{10,15}$/.test(wa)) continue;
+      if(m.type==="text") await handleMessage(env,wa,m.text?.body||"");
+      else await sendText(env,wa,"Thanks! Please send your answer as text so I can continue the Reels Editing quotation. Type MENU to restart.");
+    }
+  }
+}
+async function paymentWebhook(request,env){
+  const raw=await request.text(),sig=request.headers.get("X-Razorpay-Signature")||"";
+  const expected=await hmac(env.RAZORPAY_WEBHOOK_SECRET,raw);
+  if(!equal(expected,sig.toLowerCase())) return json({error:"Invalid Razorpay signature"},401);
+  let body;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
+  const eventId=request.headers.get("x-razorpay-event-id")||"";
+  if(!eventId) return json({error:"Missing event ID"},400);
+  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO reels_webhook_events (event_id,event_type) VALUES (?,?)").bind(eventId,clean(body.event,100)).run();
+  if(!inserted.meta?.changes) return json({received:true,duplicate:true});
+  if(body.event!=="payment_link.paid") return json({received:true,ignored:true});
+  const entity=body.payload?.payment_link?.entity;
+  const payment=body.payload?.payment?.entity;
+  if(!entity||!payment||payment.status!=="captured") return json({received:true,ignored:true});
+  const orderId=entity.notes?.order_id,stage=entity.notes?.payment_stage;
+  if(!orderId||!["advance","balance"].includes(stage)) return json({received:true,ignored:true});
+  const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE id=?").bind(orderId).first();
+  if(!order) return json({received:true,unmatched:true});
+  if(stage==="advance"){
+    if(entity.id!==order.advance_link_id||Number(payment.amount)!==Number(order.advance_paise)) return json({error:"Advance amount/link mismatch"},409);
+    await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(payment.id,order.id).run();
+    await sendText(env,order.wa_id,"Payment received and verified ✅\n\nOrder: "+order.order_code+"\nAdvance paid: "+money(order.advance_paise)+"\nBalance due before final delivery: "+money(order.balance_paise)+"\n\nPlease share your original video footage and any logo/reference files with our team. We will update you when editing starts.");
+  } else {
+    if(entity.id!==order.balance_link_id||Number(payment.amount)!==Number(order.balance_paise)) return json({error:"Balance amount/link mismatch"},409);
+    await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(payment.id,order.id).run();
+    await sendText(env,order.wa_id,"Final balance payment verified ✅\nOrder: "+order.order_code+"\nYour payment is complete. CSA will share the final delivery update shortly. Thank you for choosing Creator Support Amravati!");
+  }
+  return json({received:true,processed:true});
+}
+async function adminAction(request,env){
+  const token=request.headers.get("authorization")||"";
+  if(!env.CSA_ADMIN_TOKEN||!equal(token,"Bearer "+env.CSA_ADMIN_TOKEN)) return json({error:"Unauthorized"},401);
+  let b;try{b=await request.json()}catch{return json({error:"Invalid JSON"},400)}
+  const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(b.orderCode,40)).first();
+  if(!order)return json({error:"Order not found"},404);
+  if(b.action==="balance_link"){
+    if(order.status!=="advance_paid")return json({error:"Balance link can only be issued after advance payment is verified"},409);
+    const link=await createLink(env,order,"balance");
+    await env.DB.prepare("UPDATE reels_orders SET status='balance_due',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
+    await sendText(env,order.wa_id,"Your Reel edit is ready for final delivery. Please complete the remaining balance of "+money(order.balance_paise)+" securely here:\n"+link.short_url+"\n\nOrder: "+order.order_code);
+    return json({ok:true,shortUrl:link.short_url});
+  }
+  if(b.action==="status"){
+    const allowed={editing:"editing_started",preview:"preview_shared",delivered:"delivered"};
+    const next=allowed[b.status];if(!next)return json({error:"Unsupported status"},400);
+    await env.DB.prepare("UPDATE reels_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(next,order.id).run();
+    const messages={editing:"Editing has started on your Reels order "+order.order_code+".",preview:"Your preview is ready. Please review it and reply with any agreed revision notes.",delivered:"Your Reels order "+order.order_code+" has been delivered. Thank you for choosing CSA!"};
+    await sendText(env,order.wa_id,messages[b.status]);
+    return json({ok:true,status:next});
+  }
+  return json({error:"Unsupported action"},400);
+}
+export default {async fetch(request,env){
+  const url=new URL(request.url);
+  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),razorpayConfigured:!!(env.RAZORPAY_KEY_ID&&env.RAZORPAY_KEY_SECRET&&env.RAZORPAY_WEBHOOK_SECRET),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
+  if(url.pathname==="/api/whatsapp-webhook"&&request.method==="GET"){
+    const q=url.searchParams,challenge=q.get("hub.challenge");
+    if(q.get("hub.mode")==="subscribe"&&env.META_VERIFY_TOKEN&&equal(q.get("hub.verify_token"),env.META_VERIFY_TOKEN)&&challenge)return new Response(challenge,{headers:{"content-type":"text/plain"}});
+    return new Response("Forbidden",{status:403});
+  }
+  if(url.pathname==="/api/whatsapp-webhook"&&request.method==="POST"){
+    const raw=await request.text(),sig=request.headers.get("X-Hub-Signature-256")||"";
+    if(!env.META_APP_SECRET||!equal("sha256="+await hmac(env.META_APP_SECRET,raw),sig.toLowerCase()))return json({error:"Invalid Meta signature"},401);
+    let p;try{p=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
+    await inbound(env,p);return json({received:true});
+  }
+  if(url.pathname==="/api/razorpay-webhook"&&request.method==="POST")return paymentWebhook(request,env);
+  if(url.pathname==="/api/admin/order"&&request.method==="POST")return adminAction(request,env);
+  return json({error:"Not found"},404);
+}};
