@@ -1,7 +1,7 @@
 # CSA Reels WhatsApp Sales Worker
 
 ## Flow
-Customer sends a WhatsApp message to the CSA business number -> chooses Basic (₹299/Reel) or Advanced (₹599/Reel) -> quantity 1–50 -> name -> email -> brief -> receives a fixed quotation and a Razorpay 50% advance payment link. A verified Razorpay `payment_link.paid` webhook marks the advance paid. Admin can send editing/preview/delivery updates and issue the balance link through the authenticated admin endpoint.
+Customer sends a WhatsApp message to the CSA business number -> chooses Basic (₹299/Reel) or Advanced (₹599/Reel) -> quantity 1–50 -> name -> email -> brief -> receives a fixed quotation and a secure CSA checkout URL. The checkout page creates a Razorpay Order through the existing `csa-payment-api` Worker, opens Razorpay Checkout, and sends the payment response back to the Reels Worker. The Reels Worker delegates signature and capture verification to the existing payment API before changing order status. The same flow is used for the final balance. Admin can send editing/preview/delivery updates and issue the balance link through the authenticated admin endpoint.
 
 ## Staging deployment created
 - Worker: `csa-reels-sales-api`
@@ -12,20 +12,20 @@ Customer sends a WhatsApp message to the CSA business number -> chooses Basic (�
 - The staging database is separate from the existing production `csa-orders` database.
 
 ## D1
-Apply `migrations/0001_reels_sales.sql` and then `migrations/0002_reels_inbound_dedup.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
+Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sql`, and `migrations/0003_reels_checkout_orders.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
 
 ## Worker bindings and secrets
 - D1 binding: `DB` -> CSA orders database.
 - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`
 - `META_APP_SECRET`, `META_VERIFY_TOKEN`
-- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+- `CSA_PAYMENT_API_URL` (non-secret URL; defaults to the existing CSA Payment API Worker)
 - `CSA_ADMIN_TOKEN` (long random token; use only from secured admin tooling)
 - Optional `WHATSAPP_TEMPLATE_LANGUAGE` (defaults to `en`).
 - The conversation bot sends automated replies while the customer-initiated WhatsApp 24-hour service window is open. For business-initiated updates outside that window, approved Meta templates must be used; the current Worker status updates are text replies, so those notifications must be sent within the active window until template delivery is wired and tested.
 
 ## Webhook setup
 - Meta WhatsApp webhook callback: `https://<worker-host>/api/whatsapp-webhook`; verify token must match `META_VERIFY_TOKEN`; subscribe to `messages`.
-- Razorpay webhook callback: `https://<worker-host>/api/razorpay-webhook`; configure secret as `RAZORPAY_WEBHOOK_SECRET`; subscribe to `payment_link.paid`.
+- Reels payments use the existing CSA Razorpay Checkout API; no separate Razorpay Payment Link webhook secret is needed for this checkout flow. The payment API verifies the Razorpay signature and confirms the captured payment server-side.
 - Ensure WhatsApp Cloud API app is live, phone number is registered, and business-initiated templates are approved where applicable. Replies inside the customer-initiated 24-hour service window use text messages.
 
 ## Admin endpoints
@@ -41,4 +41,4 @@ Do not bind the live D1 or replace an existing Worker until the migration has be
 
 
 ## Current activation status
-The staging Worker and D1 schema have been provisioned. The inbound-message deduplication migration has also been applied to staging, and the updated Worker build includes both inbound-message and payment-state idempotency guards. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
+The staging Worker and D1 schema have been provisioned. The inbound-message deduplication and checkout-reference migrations have also been applied to staging, and the updated Worker build includes both inbound-message and payment-state idempotency guards. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
