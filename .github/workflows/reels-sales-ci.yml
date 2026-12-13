@@ -76,6 +76,10 @@ jobs:
             if (!p.ok) throw new Error('Existing CSA Payment API health endpoint returned HTTP ' + p.status);
             const payment = await p.json();
             if (payment.ok !== true || payment.configured !== true) throw new Error('Existing CSA Payment API is not configured: ' + JSON.stringify(payment));
-            console.log('Reels staging Worker, D1 binding, and existing CSA Payment API are reachable.');
+            const preflight = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/api/checkout/create', {method:'OPTIONS', headers:{Origin:'https://creatorsupportamravati.in','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+            if (preflight.status !== 204 || preflight.headers.get('access-control-allow-origin') !== 'https://creatorsupportamravati.in') throw new Error('Checkout CORS preflight failed');
+            const invalid = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/api/checkout/create', {method:'POST',headers:{'content-type':'application/json',Origin:'https://creatorsupportamravati.in'},body:JSON.stringify({orderCode:'CSA-RL-DOESNOTEXIST',stage:'advance'})});
+            if (invalid.status !== 404) throw new Error('Unknown checkout order should return 404, got ' + invalid.status);
+            console.log('Reels staging Worker, D1, shared Payment API, Checkout CORS and invalid-order guard passed.');
           })().catch(e => { console.error(e); process.exit(1); });
           JS
