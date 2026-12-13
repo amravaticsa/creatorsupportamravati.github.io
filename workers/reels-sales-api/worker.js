@@ -196,44 +196,16 @@ async function handleMessage(env,wa,text){
 }
 async function inbound(env,payload){
   for(const entry of payload.entry||[]) for(const change of entry.changes||[]){
-    const value=change.value||[];
+    const value=change.value||{};
     for(const m of value.messages||[]){
-      const wa=String(m.from||"");
-      if(!/^\d{10,15}$/.test(wa)) continue;
+      const wa=String(m.from||""),messageId=String(m.id||"");
+      if(!/^\d{10,15}$/.test(wa)||!messageId) continue;
+      const seen=await env.DB.prepare("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES (?,?)").bind(messageId,wa).run();
+      if(!seen.meta?.changes) continue;
       if(m.type==="text") await handleMessage(env,wa,m.text?.body||"");
       else await sendText(env,wa,"Thanks! Please send your answer as text so I can continue the Reels Editing quotation. Type MENU to restart.");
     }
   }
-}
-async function paymentWebhook(request,env){
-  const raw=await request.text(),sig=request.headers.get("X-Razorpay-Signature")||"";
-  const expected=await hmac(env.RAZORPAY_WEBHOOK_SECRET,raw);
-  if(!equal(expected,sig.toLowerCase())) return json({error:"Invalid Razorpay signature"},401);
-  let body;try{body=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
-  const eventId=request.headers.get("x-razorpay-event-id")||"";
-  if(!eventId) return json({error:"Missing event ID"},400);
-  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO reels_webhook_events (event_id,event_type) VALUES (?,?)").bind(eventId,clean(body.event,100)).run();
-  if(!inserted.meta?.changes) return json({received:true,duplicate:true});
-  if(body.event!=="payment_link.paid") return json({received:true,ignored:true});
-  const entity=body.payload?.payment_link?.entity;
-  const payment=body.payload?.payment?.entity;
-  if(!entity||!payment||payment.status!=="captured") return json({received:true,ignored:true});
-  const orderId=entity.notes?.order_id,stage=entity.notes?.payment_stage;
-  if(!orderId||!["advance","balance"].includes(stage)) return json({received:true,ignored:true});
-  const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE id=?").bind(orderId).first();
-  if(!order) return json({received:true,unmatched:true});
-  if(stage==="advance"){
-    if(entity.id!==order.advance_link_id||Number(payment.amount)!==Number(order.advance_paise)) return json({error:"Advance amount/link mismatch"},409);
-    const updated=await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(payment.id,order.id).run();
-    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
-    await sendText(env,order.wa_id,"Payment received and verified ✅\n\nOrder: "+order.order_code+"\nAdvance paid: "+money(order.advance_paise)+"\nBalance due before final delivery: "+money(order.balance_paise)+"\n\nPlease share your original video footage and any logo/reference files with our team. We will update you when editing starts.");
-  } else {
-    if(entity.id!==order.balance_link_id||Number(payment.amount)!==Number(order.balance_paise)) return json({error:"Balance amount/link mismatch"},409);
-    const updated=await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(payment.id,order.id).run();
-    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
-    await sendText(env,order.wa_id,"Final balance payment verified ✅\nOrder: "+order.order_code+"\nYour payment is complete. CSA will share the final delivery update shortly. Thank you for choosing Creator Support Amravati!");
-  }
-  return json({received:true,processed:true});
 }
 async function adminAction(request,env){
   const token=request.headers.get("authorization")||"";
@@ -291,7 +263,6 @@ export default {async fetch(request,env){
     let b;try{b=await request.json()}catch{return json({error:"Invalid JSON"},400)}
     try{return await checkoutVerify(env,b)}catch(e){return json({error:e.message||"Could not verify checkout"},502)}
   }
-  if(url.pathname==="/api/razorpay-webhook"&&request.method==="POST")return paymentWebhook(request,env);
   if(url.pathname==="/api/admin/orders"&&request.method==="GET"){
     const token=request.headers.get("authorization")||"";
     if(!env.CSA_ADMIN_TOKEN||!equal(token,"Bearer "+env.CSA_ADMIN_TOKEN))return json({error:"Unauthorized"},401);
