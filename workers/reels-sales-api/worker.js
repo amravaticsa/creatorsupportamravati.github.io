@@ -85,12 +85,22 @@ async function handleMessage(env,wa,text){
   }
   if(row.state==="brief"){
     data.brief=lower==="none"?"No additional instructions":msg;
-    const id=crypto.randomUUID(),orderCode=code(),rate=PRICE_PAISE[data.package],total=data.quantity*rate,advance=Math.round(total/2),balance=total-advance;
+    data.orderCode=code();
+    data.total_paise=data.quantity*PRICE_PAISE[data.package];
+    data.advance_paise=Math.round(data.total_paise/2);
+    data.balance_paise=data.total_paise-data.advance_paise;
+    await save("confirm");
+    await sendText(env,wa,"Please confirm your quotation before payment:\n\nOrder reference: "+data.orderCode+"\nPackage: "+(data.package==="basic"?"Basic Editing":"Advanced Editing")+"\nQuantity: "+data.quantity+" Reel(s)\nRate: "+money(PRICE_PAISE[data.package])+" / Reel\nTotal: "+money(data.total_paise)+"\n50% advance: "+money(data.advance_paise)+"\nBalance before final delivery: "+money(data.balance_paise)+"\n\nReply YES to accept and receive the secure Razorpay payment link, or NO to cancel.");
+    return;
+  }
+  if(row.state==="confirm"){
+    if(!["yes","y","1"].includes(lower)){if(["no","n","cancel"].includes(lower)){await begin(env,wa);return;}await sendText(env,wa,"Reply YES to accept this quotation or NO to cancel it.");return;}
+    const id=crypto.randomUUID(),orderCode=data.orderCode,rate=PRICE_PAISE[data.package],total=data.total_paise,advance=data.advance_paise,balance=data.balance_paise;
     await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief).run();
+    await save("ordered");
     const order={id,order_code:orderCode,wa_id:wa,customer_name:data.name,customer_email:data.email,package:data.package,quantity:data.quantity,rate_paise:rate,total_paise:total,advance_paise:advance,balance_paise:balance};
     const link=await createLink(env,order,"advance");
-    await save("ordered");
-    await sendText(env,wa,"Your CSA quotation is ready ✅\n\nOrder: "+orderCode+"\nPackage: "+(data.package==="basic"?"Basic Editing":"Advanced Editing")+"\nQuantity: "+data.quantity+" Reel(s)\nRate: "+money(rate)+" / Reel\nTotal: "+money(total)+"\n50% advance: "+money(advance)+"\nBalance before final delivery: "+money(balance)+"\n\nPay your advance securely using Razorpay:\n"+link.short_url+"\n\nYour order is confirmed after Razorpay confirms the payment. Reply MENU to start another quotation.");
+    await sendText(env,wa,"Quotation accepted. Order: "+orderCode+"\nPay 50% advance ("+money(advance)+") securely using Razorpay:\n"+link.short_url+"\n\nThe remaining "+money(balance)+" is payable before final delivery. Order confirmation follows verified payment.");
     return;
   }
   if(row.state==="ordered"){
@@ -176,6 +186,12 @@ export default {async fetch(request,env){
     await inbound(env,p);return json({received:true});
   }
   if(url.pathname==="/api/razorpay-webhook"&&request.method==="POST")return paymentWebhook(request,env);
+  if(url.pathname==="/api/admin/orders"&&request.method==="GET"){
+    const token=request.headers.get("authorization")||"";
+    if(!env.CSA_ADMIN_TOKEN||!equal(token,"Bearer "+env.CSA_ADMIN_TOKEN))return json({error:"Unauthorized"},401);
+    const result=await env.DB.prepare("SELECT order_code,customer_name,customer_email,wa_id,package,quantity,total_paise,advance_paise,balance_paise,status,created_at FROM reels_orders ORDER BY created_at DESC LIMIT 100").all();
+    return json({orders:result.results||[]});
+  }
   if(url.pathname==="/api/admin/order"&&request.method==="POST")return adminAction(request,env);
   return json({error:"Not found"},404);
 }};
