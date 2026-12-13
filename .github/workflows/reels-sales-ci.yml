@@ -94,6 +94,9 @@ jobs:
           admin = Path('reels-sales-admin.html').read_text()
           assert 'https://wa.me/919225515679?text=' in page
           assert 'const booking=msg.match(' in worker
+          assert 'INSERT OR IGNORE INTO reels_inbound_messages' in worker
+          assert 'if(!seen.meta?.changes) continue;' in worker
+          assert '/api/razorpay-webhook' not in worker
           assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
           assert '/api/create-order' not in page
           assert 'delivered:{from:["fully_paid","delivered"]' in worker
