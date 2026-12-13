@@ -62,7 +62,8 @@ function randomDraft(){
 async function checkoutCreate(env,body){
   const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
   if(!order) return json({error:"Order not found"},404);
-  const stage=body.stage==="balance"?"balance":"advance";
+  if(!["advance","balance"].includes(body.stage)) return json({error:"Invalid payment stage"},400);
+  const stage=body.stage;
   const expectedStatus=stage==="advance"?"awaiting_advance":"balance_due";
   if(order.status!==expectedStatus) return json({error:"This payment stage is not currently due"},409);
   const existing=stage==="advance"?order.advance_payment_order_id:order.balance_payment_order_id;
