@@ -97,6 +97,7 @@ jobs:
           assert 'INSERT OR IGNORE INTO reels_inbound_messages' in worker
           assert 'if(!seen.meta?.changes) continue;' in worker
           assert 'DELETE FROM reels_inbound_messages WHERE message_id=?' in worker
+          assert worker.count('Invalid payment stage') == 2
           assert '/api/razorpay-webhook' not in worker
           assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
           assert '/api/create-order' not in page
