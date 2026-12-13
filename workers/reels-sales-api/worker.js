@@ -120,7 +120,7 @@ async function begin(env,wa){
 }
 async function handleMessage(env,wa,text){
   const msg=clean(text,1000),lower=msg.toLowerCase();
-  const booking=msg.match(/^BOOK_REELS\\|(basic|advanced)\\|(\\d{1,2})$/i);
+  const booking=msg.match(/^BOOK_REELS\|(basic|advanced)\|(\d{1,2})$/i);
   if(booking){
     const quantity=Number(booking[2]);
     if(quantity>=1&&quantity<=50){
