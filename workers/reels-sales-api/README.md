@@ -18,7 +18,8 @@ Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sq
 - D1 binding: `DB` -> CSA orders database.
 - `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`
 - `META_APP_SECRET`, `META_VERIFY_TOKEN`
-- `CSA_PAYMENT_API_URL` (non-secret URL; defaults to the existing CSA Payment API Worker)
+- `CSA_PAYMENT_API_URL` (non-secret URL; defaults to the existing CSA Payment API Worker). Staging checkout is disabled by default when this resolves to the live Payment API.
+- `CSA_ALLOW_LIVE_PAYMENTS` (must be explicitly set to the string `true` before using the live Payment API; do not enable it in staging). A separate test Payment API URL can be configured for safe end-to-end testing without enabling live payments.
 - `CSA_ADMIN_TOKEN` (long random token; use only from secured admin tooling)
 - Optional `WHATSAPP_TEMPLATE_LANGUAGE` (defaults to `en`).
 - The conversation bot sends automated replies while the customer-initiated WhatsApp 24-hour service window is open. For business-initiated updates outside that window, approved Meta templates must be used; the current Worker status updates are text replies, so those notifications must be sent within the active window until template delivery is wired and tested.
@@ -41,4 +42,4 @@ Do not bind the live D1 or replace an existing Worker until the migration has be
 
 
 ## Current activation status
-The staging Worker and D1 schema have been provisioned. The inbound-message deduplication and checkout-reference migrations have also been applied to staging, and the updated Worker build includes inbound-message and payment-state idempotency guards, prefilled website-to-WhatsApp booking, and a conditional D1 reservation that prevents concurrent checkout requests from creating duplicate Razorpay Orders. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
+The staging Worker and D1 schema have been provisioned. Checkout creation remains disabled while the default live Payment API is selected; it requires a separate test Payment API URL or explicit live-payment activation. The inbound-message deduplication and checkout-reference migrations have also been applied to staging, and the updated Worker build includes inbound-message and payment-state idempotency guards, prefilled website-to-WhatsApp booking, and a conditional D1 reservation that prevents concurrent checkout requests from creating duplicate Razorpay Orders. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
