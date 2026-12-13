@@ -5,6 +5,12 @@ const CORS_HEADERS = {"access-control-allow-origin":"https://creatorsupportamrav
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...CORS_HEADERS}});
 const money = p => "₹" + (Number(p)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const enc = new TextEncoder();
+const DEFAULT_PAYMENT_API = "https://csa-payment-api.creatorsupportamravati.workers.dev";
+function paymentApiBase(env){return String(env.CSA_PAYMENT_API_URL||DEFAULT_PAYMENT_API).replace(/\/$/,"");}
+function checkoutEnabled(env){
+  const base=paymentApiBase(env);
+  return base!==DEFAULT_PAYMENT_API||env.CSA_ALLOW_LIVE_PAYMENTS==="true";
+}
 async function hmac(secret, message) {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, typeof message === "string" ? enc.encode(message) : message);
@@ -49,7 +55,7 @@ async function createLink(env,order,kind){
   return {short_url};
 }
 async function paymentApi(env,path,payload){
-  const base=String(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev").replace(/\/$/,"");
+  const base=paymentApiBase(env);
   const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(j.detail||j.error||"CSA payment service failed ("+r.status+")");
@@ -62,6 +68,7 @@ function randomDraft(){
 async function checkoutCreate(env,body){
   const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
   if(!order) return json({error:"Order not found"},404);
+  if(!checkoutEnabled(env)) return json({error:"Checkout is disabled until a safe test Payment API or explicit live-payment approval is configured."},503);
   if(!["advance","balance"].includes(body.stage)) return json({error:"Invalid payment stage"},400);
   const stage=body.stage;
   const expectedStatus=stage==="advance"?"awaiting_advance":"balance_due";
@@ -250,7 +257,7 @@ async function adminAction(request,env){
 export default {async fetch(request,env){
   const url=new URL(request.url);
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:CORS_HEADERS});
-  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),paymentApiEndpointConfigured:!!(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev"),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
+  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),paymentApiEndpointConfigured:!!paymentApiBase(env),checkoutEnabled:checkoutEnabled(env),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
   if(url.pathname==="/api/whatsapp-webhook"&&request.method==="GET"){
     const q=url.searchParams,challenge=q.get("hub.challenge");
     if(q.get("hub.mode")==="subscribe"&&env.META_VERIFY_TOKEN&&equal(q.get("hub.verify_token"),env.META_VERIFY_TOKEN)&&challenge)return new Response(challenge,{headers:{"content-type":"text/plain"}});
