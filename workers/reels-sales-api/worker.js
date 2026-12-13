@@ -67,20 +67,32 @@ async function checkoutCreate(env,body){
   if(order.status!==expectedStatus) return json({error:"This payment stage is not currently due"},409);
   const existing=stage==="advance"?order.advance_payment_order_id:order.balance_payment_order_id;
   const existingKey=stage==="advance"?order.advance_payment_key_id:order.balance_payment_key_id;
+  const existingDraft=stage==="advance"?order.advance_payment_draft_code:order.balance_payment_draft_code;
   const amount=stage==="advance"?Number(order.advance_paise):Number(order.balance_paise);
   if(existing){
     if(!existingKey) return json({error:"Checkout is being prepared. Wait a moment and refresh, or contact CSA if this continues."},409);
     return json({keyId:existingKey,orderId:existing,amount,currency:"INR",businessName:"Creator Support Amravati",description:"CSA Reels Editing "+stage+" · "+order.order_code,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},stage,orderCode:order.order_code});
   }
+  if(existingDraft) return json({error:"A secure checkout is already being prepared. Please wait briefly and refresh this page; if it remains unavailable, contact CSA before trying again."},409);
   if(amount<=0) return json({error:"No payment is due"},409);
   const draftCode=randomDraft();
-  const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:false});
-  if(!created.orderId||!created.keyId||Number(created.amount)!==amount) throw new Error("Payment service returned an unexpected order amount");
-  const save=stage==="advance"
-    ? await env.DB.prepare("UPDATE reels_orders SET advance_payment_order_id=?,advance_payment_draft_code=?,advance_payment_key_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_order_id IS NULL").bind(created.orderId,draftCode,created.keyId,order.id).run()
-    : await env.DB.prepare("UPDATE reels_orders SET balance_payment_order_id=?,balance_payment_draft_code=?,balance_payment_key_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND balance_payment_order_id IS NULL").bind(created.orderId,draftCode,created.keyId,order.id).run();
-  if(!save.meta?.changes) return json({error:"Another checkout request is already being prepared. Refresh this page in a few seconds."},409);
-  return json({keyId:created.keyId,orderId:created.orderId,amount:created.amount,currency:created.currency,businessName:created.businessName,description:"CSA Reels Editing "+stage+" · "+order.order_code,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},stage,orderCode:order.order_code});
+  const reserve=stage==="advance"
+    ? await env.DB.prepare("UPDATE reels_orders SET advance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND advance_payment_order_id IS NULL AND advance_payment_draft_code IS NULL").bind(draftCode,order.id,expectedStatus).run()
+    : await env.DB.prepare("UPDATE reels_orders SET balance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND balance_payment_order_id IS NULL AND balance_payment_draft_code IS NULL").bind(draftCode,order.id,expectedStatus).run();
+  if(!reserve.meta?.changes) return json({error:"Another checkout request is being prepared. Refresh this page in a few seconds."},409);
+  try{
+    const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:false});
+    if(!created.orderId||!created.keyId||Number(created.amount)!==amount) throw new Error("Payment service returned an unexpected order amount");
+    const save=stage==="advance"
+      ? await env.DB.prepare("UPDATE reels_orders SET advance_payment_order_id=?,advance_payment_key_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_draft_code=? AND advance_payment_order_id IS NULL").bind(created.orderId,created.keyId,order.id,draftCode).run()
+      : await env.DB.prepare("UPDATE reels_orders SET balance_payment_order_id=?,balance_payment_key_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND balance_payment_draft_code=? AND balance_payment_order_id IS NULL").bind(created.orderId,created.keyId,order.id,draftCode).run();
+    if(!save.meta?.changes) throw new Error("Checkout was created but could not be attached to the CSA order. Contact CSA before making another payment.");
+    return json({keyId:created.keyId,orderId:created.orderId,amount:created.amount,currency:created.currency,businessName:created.businessName,description:"CSA Reels Editing "+stage+" · "+order.order_code,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},stage,orderCode:order.order_code});
+  }catch(e){
+    if(stage==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_payment_draft_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_draft_code=? AND advance_payment_order_id IS NULL").bind(order.id,draftCode).run();
+    else await env.DB.prepare("UPDATE reels_orders SET balance_payment_draft_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND balance_payment_draft_code=? AND balance_payment_order_id IS NULL").bind(order.id,draftCode).run();
+    throw e;
+  }
 }
 async function checkoutVerify(env,body){
   const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
