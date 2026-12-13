@@ -1,7 +1,7 @@
 # CSA Reels WhatsApp Sales Worker
 
 ## Flow
-Customer sends a WhatsApp message to the CSA business number -> chooses Basic (₹299/Reel) or Advanced (₹599/Reel) -> quantity 1–50 -> name -> email -> brief -> receives a fixed quotation and a secure CSA checkout URL. The checkout page creates a Razorpay Order through the existing `csa-payment-api` Worker, opens Razorpay Checkout, and sends the payment response back to the Reels Worker. The Reels Worker delegates signature and capture verification to the existing payment API before changing order status. The same flow is used for the final balance. Admin can send editing/preview/delivery updates and issue the balance link through the authenticated admin endpoint.
+Customer can start on the Reels Editing page or message the CSA WhatsApp number. The website sends a structured `BOOK_REELS|basic|quantity` or `BOOK_REELS|advanced|quantity` message, and the bot resumes at the name step. WhatsApp-only customers choose Basic (₹299/Reel) or Advanced (₹599/Reel) -> quantity 1–50 -> name -> email -> brief -> confirm quotation -> receive secure CSA checkout URL. The checkout page creates a Razorpay Order through the existing `csa-payment-api` Worker, opens Razorpay Checkout, and sends the payment response back to the Reels Worker. The Reels Worker delegates signature and capture verification to the existing payment API before changing order status. The same flow is used for the final balance. Admin can send editing/preview/delivery updates and issue the balance link through the authenticated admin endpoint.
 
 ## Staging deployment created
 - Worker: `csa-reels-sales-api`
@@ -9,10 +9,10 @@ Customer sends a WhatsApp message to the CSA business number -> chooses Basic (�
 - Staging D1: `csa-reels-sales-staging`
 - Staging D1 ID: `22188bc7-c51c-41b6-8223-70f7bdff84b9`
 - D1 binding: `DB`
-- The staging database is separate from the existing production `csa-orders` database.
+- The staging database is separate from the existing production `csa-orders` database. The public Reels page routes bookings into this WhatsApp funnel; it does not create generic direct-payment orders.
 
 ## D1
-Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sql`, and `migrations/0003_reels_checkout_orders.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
+Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sql`, `migrations/0003_reels_checkout_orders.sql`, and `migrations/0004_reels_checkout_refresh.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
 
 ## Worker bindings and secrets
 - D1 binding: `DB` -> CSA orders database.
@@ -41,4 +41,4 @@ Do not bind the live D1 or replace an existing Worker until the migration has be
 
 
 ## Current activation status
-The staging Worker and D1 schema have been provisioned. The inbound-message deduplication and checkout-reference migrations have also been applied to staging, and the updated Worker build includes both inbound-message and payment-state idempotency guards. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
+The staging Worker and D1 schema have been provisioned. The inbound-message deduplication and checkout-reference migrations have also been applied to staging, and the updated Worker build includes inbound-message and payment-state idempotency guards, prefilled website-to-WhatsApp booking, and a conditional D1 reservation that prevents concurrent checkout requests from creating duplicate Razorpay Orders. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
