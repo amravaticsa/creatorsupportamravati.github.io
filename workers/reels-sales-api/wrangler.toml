@@ -14,3 +14,6 @@ enabled = true
 enabled = true
 invocation_logs = true
 persist = true
+
+[vars]
+CSA_PAYMENT_API_URL = "https://csa-payment-api.creatorsupportamravati.workers.dev"
