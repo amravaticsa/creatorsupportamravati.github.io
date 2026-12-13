@@ -242,19 +242,29 @@ async function adminAction(request,env){
   const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(b.orderCode,40)).first();
   if(!order)return json({error:"Order not found"},404);
   if(b.action==="balance_link"){
-    if(order.status!=="advance_paid")return json({error:"Balance link can only be issued after advance payment is verified"},409);
+    const allowedFrom=["advance_paid","editing_started","preview_shared"];
+    if(!allowedFrom.includes(order.status))return json({error:"Balance checkout is available only after the advance payment has been verified and before the order is fully paid"},409);
     const link=await createLink(env,order,"balance");
-    await env.DB.prepare("UPDATE reels_orders SET status='balance_due',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id).run();
+    const moved=await env.DB.prepare("UPDATE reels_orders SET status='balance_due',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?").bind(order.id,order.status).run();
+    if(!moved.meta?.changes)return json({error:"Order status changed while the balance checkout was being prepared. Refresh the order before retrying."},409);
     await sendText(env,order.wa_id,"Your Reel edit is ready for final delivery. Please complete the remaining balance of "+money(order.balance_paise)+" securely here:\n"+link.short_url+"\n\nOrder: "+order.order_code);
     return json({ok:true,shortUrl:link.short_url});
   }
   if(b.action==="status"){
-    const allowed={editing:"editing_started",preview:"preview_shared",delivered:"delivered"};
-    const next=allowed[b.status];if(!next)return json({error:"Unsupported status"},400);
-    await env.DB.prepare("UPDATE reels_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(next,order.id).run();
+    const transitions={
+      editing:{from:["advance_paid","editing_started"],to:"editing_started"},
+      preview:{from:["editing_started","preview_shared"],to:"preview_shared"},
+      delivered:{from:["fully_paid","delivered"],to:"delivered"}
+    };
+    const transition=transitions[b.status];
+    if(!transition)return json({error:"Unsupported status"},400);
+    if(!transition.from.includes(order.status))return json({error:b.status==="delivered"?"Final delivery is allowed only after the full balance has been verified.":"This status transition is not valid for the current order state."},409);
+    if(order.status===transition.to)return json({ok:true,status:transition.to,alreadySet:true});
+    const updated=await env.DB.prepare("UPDATE reels_orders SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=?").bind(transition.to,order.id,order.status).run();
+    if(!updated.meta?.changes)return json({error:"Order status changed concurrently. Refresh before retrying."},409);
     const messages={editing:"Editing has started on your Reels order "+order.order_code+".",preview:"Your preview is ready. Please review it and reply with any agreed revision notes.",delivered:"Your Reels order "+order.order_code+" has been delivered. Thank you for choosing CSA!"};
     await sendText(env,order.wa_id,messages[b.status]);
-    return json({ok:true,status:next});
+    return json({ok:true,status:transition.to});
   }
   return json({error:"Unsupported action"},400);
 }
