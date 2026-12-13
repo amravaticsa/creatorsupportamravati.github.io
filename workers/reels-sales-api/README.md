@@ -12,7 +12,7 @@ Customer sends a WhatsApp message to the CSA business number -> chooses Basic (â
 - The staging database is separate from the existing production `csa-orders` database.
 
 ## D1
-Apply `migrations/0001_reels_sales.sql` to the D1 database bound as `DB`.
+Apply `migrations/0001_reels_sales.sql` and then `migrations/0002_reels_inbound_dedup.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
 
 ## Worker bindings and secrets
 - D1 binding: `DB` -> CSA orders database.
@@ -41,4 +41,4 @@ Do not bind the live D1 or replace an existing Worker until the migration has be
 
 
 ## Current activation status
-The staging Worker and D1 schema have been provisioned. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
+The staging Worker and D1 schema have been provisioned. The inbound-message deduplication migration has also been applied to staging, and the updated Worker build includes both inbound-message and payment-state idempotency guards. The Worker source is deployed with the D1 binding and workers.dev subdomain enabled. The integration is not yet operational until the required secret values are set in Cloudflare and the Meta and Razorpay webhook settings are completed and end-to-end tested. Do not copy production secrets into a staging environment without reviewing the access scope.
