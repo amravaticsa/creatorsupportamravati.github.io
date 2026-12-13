@@ -42,10 +42,57 @@ async function razorpay(env,path,body){
 async function createLink(env,order,kind){
   const amount=kind==="advance"?Number(order.advance_paise):Number(order.balance_paise);
   if(amount<=0) throw new Error("No balance is due");
-  const link=await razorpay(env,"payment_links",{amount,currency:"INR",accept_partial:false,description:"CSA Reels Editing "+kind+" · "+order.order_code,reference_id:order.order_code+"-"+kind,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},notify:{sms:false,email:false},reminder_enable:false,notes:{order_id:order.id,order_code:order.order_code,payment_stage:kind,package:order.package,quantity:String(order.quantity)}});
-  if(kind==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(link.id,order.id).run();
-  else await env.DB.prepare("UPDATE reels_orders SET balance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(link.id,order.id).run();
-  return link;
+  const short_url=ORIGIN+"/reels-checkout.html?orderCode="+encodeURIComponent(order.order_code)+"&stage="+kind;
+  if(kind==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(short_url,order.id).run();
+  else await env.DB.prepare("UPDATE reels_orders SET balance_link_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(short_url,order.id).run();
+  return {short_url};
+}
+async function paymentApi(env,path,payload){
+  const base=String(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev").replace(/\\/$/,"");
+  const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.detail||j.error||"CSA payment service failed ("+r.status+")");
+  return j;
+}
+function randomDraft(){
+  const b=crypto.getRandomValues(new Uint8Array(6));
+  return "DRAFT-"+Array.from(b,x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+}
+async function checkoutCreate(env,body){
+  const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
+  if(!order) return json({error:"Order not found"},404);
+  const stage=body.stage==="balance"?"balance":"advance";
+  const expectedStatus=stage==="advance"?"awaiting_advance":"balance_due";
+  if(order.status!==expectedStatus) return json({error:"This payment stage is not currently due"},409);
+  const existing=stage==="advance"?order.advance_payment_order_id:order.balance_payment_order_id;
+  if(existing) return json({error:"A checkout session already exists for this order. Please use the original checkout tab or contact CSA before retrying."},409);
+  const amount=stage==="advance"?Number(order.advance_paise):Number(order.balance_paise);
+  const draftCode=randomDraft();
+  const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:true});
+  if(!created.orderId||!created.keyId||Number(created.amount)!==amount) throw new Error("Payment service returned an unexpected order amount");
+  if(stage==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_payment_order_id=?,advance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_order_id IS NULL").bind(created.orderId,draftCode,order.id).run();
+  else await env.DB.prepare("UPDATE reels_orders SET balance_payment_order_id=?,balance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND balance_payment_order_id IS NULL").bind(created.orderId,draftCode,order.id).run();
+  return json({keyId:created.keyId,orderId:created.orderId,amount:created.amount,currency:created.currency,businessName:created.businessName,description:"CSA Reels Editing "+stage+" · "+order.order_code,customer:{name:order.customer_name,email:order.customer_email,contact:order.wa_id},stage,orderCode:order.order_code});
+}
+async function checkoutVerify(env,body){
+  const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
+  if(!order) return json({error:"Order not found"},404);
+  const stage=body.stage==="balance"?"balance":"advance";
+  const expectedId=stage==="advance"?order.advance_payment_order_id:order.balance_payment_order_id;
+  const expectedAmount=stage==="advance"?Number(order.advance_paise):Number(order.balance_paise);
+  if(!expectedId||body.razorpay_order_id!==expectedId) return json({error:"Payment order does not match this CSA order"},400);
+  const verified=await paymentApi(env,"/api/verify-payment",{razorpay_order_id:body.razorpay_order_id,razorpay_payment_id:body.razorpay_payment_id,razorpay_signature:body.razorpay_signature});
+  if(verified.verified!==true||verified.recorded!==true||verified.paymentStatus!=="captured") return json({error:verified.message||"Payment has not been captured and verified"},409);
+  if(stage==="advance"){
+    const updated=await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(body.razorpay_payment_id,order.id).run();
+    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
+    await sendText(env,order.wa_id,"Advance payment received and verified ✅\\n\\nOrder: "+order.order_code+"\\nAdvance paid: "+money(expectedAmount)+"\\nBalance due before final delivery: "+money(order.balance_paise)+"\\n\\nPlease share your original video footage and editing instructions with our team.");
+  }else{
+    const updated=await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(body.razorpay_payment_id,order.id).run();
+    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
+    await sendText(env,order.wa_id,"Final balance payment verified ✅\\nOrder: "+order.order_code+"\\nYour payment is complete. Thank you for choosing Creator Support Amravati!");
+  }
+  return json({received:true,verified:true,stage,orderCode:order.order_code,paymentId:body.razorpay_payment_id});
 }
 async function begin(env,wa){
   await env.DB.prepare("INSERT INTO reels_conversations (wa_id,state,data_json,updated_at) VALUES (?,'package','{}',CURRENT_TIMESTAMP) ON CONFLICT(wa_id) DO UPDATE SET state='package',data_json='{}',updated_at=CURRENT_TIMESTAMP").bind(wa).run();
@@ -192,6 +239,14 @@ export default {async fetch(request,env){
     if(!env.META_APP_SECRET||!equal("sha256="+await hmac(env.META_APP_SECRET,raw),sig.toLowerCase()))return json({error:"Invalid Meta signature"},401);
     let p;try{p=JSON.parse(raw)}catch{return json({error:"Invalid JSON"},400)}
     await inbound(env,p);return json({received:true});
+  }
+  if(url.pathname==="/api/checkout/create"&&request.method==="POST"){
+    let b;try{b=await request.json()}catch{return json({error:"Invalid JSON"},400)}
+    try{return await checkoutCreate(env,b)}catch(e){return json({error:e.message||"Could not create checkout"},502)}
+  }
+  if(url.pathname==="/api/checkout/verify"&&request.method==="POST"){
+    let b;try{b=await request.json()}catch{return json({error:"Invalid JSON"},400)}
+    try{return await checkoutVerify(env,b)}catch(e){return json({error:e.message||"Could not verify checkout"},502)}
   }
   if(url.pathname==="/api/razorpay-webhook"&&request.method==="POST")return paymentWebhook(request,env);
   if(url.pathname==="/api/admin/orders"&&request.method==="GET"){
