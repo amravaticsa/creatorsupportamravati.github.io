@@ -12,7 +12,7 @@ Customer can start on the Reels Editing page or message the CSA WhatsApp number.
 - The staging database is separate from the existing production `csa-orders` database. The public Reels page routes bookings into this WhatsApp funnel; it does not create generic direct-payment orders.
 
 ## D1
-Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sql`, `migrations/0003_reels_checkout_orders.sql`, and `migrations/0004_reels_checkout_refresh.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
+Apply `migrations/0001_reels_sales.sql`, `migrations/0002_reels_inbound_dedup.sql`, `migrations/0003_reels_checkout_orders.sql`, and `migrations/0004_reels_checkout_refresh.sql`, and `migrations/0005_reels_order_integrity.sql` to the D1 database bound as `DB`. Migration `0002` is required by the current Worker to deduplicate Meta webhook retries. It has been applied to the staging D1 database.
 
 ## Worker bindings and secrets
 - D1 binding: `DB` -> CSA orders database.
