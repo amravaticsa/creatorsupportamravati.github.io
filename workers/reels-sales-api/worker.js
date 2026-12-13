@@ -104,6 +104,12 @@ async function handleMessage(env,wa,text){
     return;
   }
   if(row.state==="ordered"){
+    const pending=await env.DB.prepare("SELECT * FROM reels_orders WHERE wa_id=? AND status='awaiting_advance' ORDER BY created_at DESC LIMIT 1").bind(wa).first();
+    if(pending&&!pending.advance_link_id){
+      const link=await createLink(env,pending,"advance");
+      await sendText(env,wa,"Your secure Razorpay advance link is ready for order "+pending.order_code+":\\n"+link.short_url);
+      return;
+    }
     await sendText(env,wa,"Your order is in our system. If you have already paid, please wait for the verified payment confirmation. To create another quotation, reply MENU.");
     return;
   }
