@@ -48,7 +48,7 @@ async function createLink(env,order,kind){
   return {short_url};
 }
 async function paymentApi(env,path,payload){
-  const base=String(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev").replace(/\\/$/,"");
+  const base=String(env.CSA_PAYMENT_API_URL||"https://csa-payment-api.creatorsupportamravati.workers.dev").replace(/\/$/,"");
   const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(j.detail||j.error||"CSA payment service failed ("+r.status+")");
