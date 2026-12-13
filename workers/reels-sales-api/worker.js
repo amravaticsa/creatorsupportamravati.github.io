@@ -145,11 +145,13 @@ async function paymentWebhook(request,env){
   if(!order) return json({received:true,unmatched:true});
   if(stage==="advance"){
     if(entity.id!==order.advance_link_id||Number(payment.amount)!==Number(order.advance_paise)) return json({error:"Advance amount/link mismatch"},409);
-    await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(payment.id,order.id).run();
+    const updated=await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(payment.id,order.id).run();
+    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
     await sendText(env,order.wa_id,"Payment received and verified ✅\n\nOrder: "+order.order_code+"\nAdvance paid: "+money(order.advance_paise)+"\nBalance due before final delivery: "+money(order.balance_paise)+"\n\nPlease share your original video footage and any logo/reference files with our team. We will update you when editing starts.");
   } else {
     if(entity.id!==order.balance_link_id||Number(payment.amount)!==Number(order.balance_paise)) return json({error:"Balance amount/link mismatch"},409);
-    await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(payment.id,order.id).run();
+    const updated=await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(payment.id,order.id).run();
+    if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
     await sendText(env,order.wa_id,"Final balance payment verified ✅\nOrder: "+order.order_code+"\nYour payment is complete. CSA will share the final delivery update shortly. Thank you for choosing Creator Support Amravati!");
   }
   return json({received:true,processed:true});
