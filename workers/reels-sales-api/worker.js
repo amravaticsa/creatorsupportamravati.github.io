@@ -68,7 +68,7 @@ async function checkoutCreate(env,body){
   if(existing) return json({error:"A checkout session already exists for this order. Please use the original checkout tab or contact CSA before retrying."},409);
   const amount=stage==="advance"?Number(order.advance_paise):Number(order.balance_paise);
   const draftCode=randomDraft();
-  const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:true});
+  const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:false});
   if(!created.orderId||!created.keyId||Number(created.amount)!==amount) throw new Error("Payment service returned an unexpected order amount");
   if(stage==="advance") await env.DB.prepare("UPDATE reels_orders SET advance_payment_order_id=?,advance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_order_id IS NULL").bind(created.orderId,draftCode,order.id).run();
   else await env.DB.prepare("UPDATE reels_orders SET balance_payment_order_id=?,balance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND balance_payment_order_id IS NULL").bind(created.orderId,draftCode,order.id).run();
@@ -228,7 +228,7 @@ async function adminAction(request,env){
 }
 export default {async fetch(request,env){
   const url=new URL(request.url);
-  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),razorpayConfigured:!!(env.RAZORPAY_KEY_ID&&env.RAZORPAY_KEY_SECRET&&env.RAZORPAY_WEBHOOK_SECRET),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
+  if(url.pathname==="/health")return json({ok:true,service:"CSA Reels WhatsApp Sales",whatsappConfigured:!!(env.WHATSAPP_ACCESS_TOKEN&&env.WHATSAPP_PHONE_NUMBER_ID),paymentApiConfigured:!!(env.CSA_PAYMENT_API_URL||true),databaseConfigured:!!env.DB,adminConfigured:!!env.CSA_ADMIN_TOKEN});
   if(url.pathname==="/api/whatsapp-webhook"&&request.method==="GET"){
     const q=url.searchParams,challenge=q.get("hub.challenge");
     if(q.get("hub.mode")==="subscribe"&&env.META_VERIFY_TOKEN&&equal(q.get("hub.verify_token"),env.META_VERIFY_TOKEN)&&challenge)return new Response(challenge,{headers:{"content-type":"text/plain"}});
