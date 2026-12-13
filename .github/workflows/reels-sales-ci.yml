@@ -13,6 +13,7 @@ on:
     branches: [feature/reels-sales-funnel]
     paths:
       - 'workers/reels-sales-api/**'
+      - 'reels-editing.html'
       - 'migrations/0001_reels_sales.sql'
       - 'migrations/0002_reels_inbound_dedup.sql'
       - 'migrations/0003_reels_checkout_orders.sql'
@@ -73,7 +74,10 @@ jobs:
           assert 'const booking=msg.match(' in worker
           assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
           assert '/api/create-order' not in page
-          print('Public Reels page routes bookings into the WhatsApp funnel; no legacy direct-payment bypass.')
+          assert 'delivered:{from:["fully_paid","delivered"]' in worker
+          assert 'balance_due' in worker and 'UPDATE reels_orders SET status=?' in worker
+          assert 'Please enter your full name to continue.' in worker
+          print('WhatsApp booking route, legacy payment bypass removal and paid-delivery state guards passed.')
           PY
       - name: Smoke-test deployed staging Worker
         run: |
