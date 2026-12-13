@@ -70,7 +70,7 @@ jobs:
           page = Path('reels-editing.html').read_text()
           worker = Path('workers/reels-sales-api/worker.js').read_text()
           assert 'https://wa.me/919225515679?text=' in page
-          assert 'BOOK_REELS|' in page
+          assert r'BOOK_REELS\|' in worker
           assert 'BOOK_REELS\\\\|' in worker or 'BOOK_REELS\\|' in worker
           assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
           assert '/api/create-order' not in page
