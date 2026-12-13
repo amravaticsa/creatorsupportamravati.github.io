@@ -1,0 +1,16 @@
+name = "csa-reels-sales-api"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "csa-reels-sales-staging"
+database_id = "22188bc7-c51c-41b6-8223-70f7bdff84b9"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
