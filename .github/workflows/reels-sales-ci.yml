@@ -1,0 +1,40 @@
+name: Reels WhatsApp Sales Funnel CI
+on:
+  pull_request:
+    paths:
+      - 'workers/reels-sales-api/**'
+      - 'migrations/0001_reels_sales.sql'
+      - '.github/workflows/reels-sales-ci.yml'
+  push:
+    branches: [feature/reels-sales-funnel]
+    paths:
+      - 'workers/reels-sales-api/**'
+      - 'migrations/0001_reels_sales.sql'
+      - '.github/workflows/reels-sales-ci.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check workers/reels-sales-api/worker.js
+      - name: Validate D1 migration and core constraints
+        run: |
+          python - <<'PY'
+          import sqlite3, pathlib
+          sql = pathlib.Path('migrations/0001_reels_sales.sql').read_text()
+          db = sqlite3.connect(':memory:')
+          db.executescript(sql)
+          tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          assert {'reels_conversations','reels_orders','reels_webhook_events'} <= tables
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('1','CSA-RL-TEST','919999999999','Test','test@example.com','basic',2,29900,59800,29900,29900)")
+          try:
+              db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('2','CSA-RL-TEST2','919999999999','Test','test@example.com','basic',0,29900,0,0,0)")
+              raise AssertionError('quantity constraint did not reject zero')
+          except sqlite3.IntegrityError:
+              pass
+          print('D1 migration and quantity constraints passed')
+          PY
