@@ -9,6 +9,7 @@ on:
       - 'migrations/0002_reels_inbound_dedup.sql'
       - 'migrations/0003_reels_checkout_orders.sql'
       - 'migrations/0004_reels_checkout_refresh.sql'
+      - 'migrations/0005_reels_order_integrity.sql'
       - '.github/workflows/reels-sales-ci.yml'
   push:
     branches: [feature/reels-sales-funnel]
@@ -56,6 +57,25 @@ jobs:
           db.executescript(pathlib.Path('migrations/0002_reels_inbound_dedup.sql').read_text())
           db.executescript(pathlib.Path('migrations/0003_reels_checkout_orders.sql').read_text())
           db.executescript(pathlib.Path('migrations/0004_reels_checkout_refresh.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0005_reels_order_integrity.sql').read_text())
+          # A normal order lifecycle must be allowed.
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('life','CSA-RL-LIFE','919999999999','Test','test@example.com','basic',1,29900,29900,15000,14900)")
+          for status in ('advance_paid','editing_started','preview_shared','balance_due','fully_paid','delivered'):
+              db.execute("UPDATE reels_orders SET status=? WHERE id='life'", (status,))
+          # An unpaid order must never be marked delivered.
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('guard','CSA-RL-GUARD','919999999999','Test','test@example.com','basic',1,29900,29900,15000,14900)")
+          try:
+              db.execute("UPDATE reels_orders SET status='delivered' WHERE id='guard'")
+              raise AssertionError('unpaid order was incorrectly allowed to become delivered')
+          except sqlite3.IntegrityError:
+              pass
+          # A payment order reference cannot be reused across CSA orders.
+          db.execute("UPDATE reels_orders SET advance_payment_order_id='order_unique' WHERE id='life'")
+          try:
+              db.execute("UPDATE reels_orders SET advance_payment_order_id='order_unique' WHERE id='guard'")
+              raise AssertionError('duplicate Razorpay order reference was accepted')
+          except sqlite3.IntegrityError:
+              pass
           columns = {r[1] for r in db.execute('PRAGMA table_info(reels_orders)')}
           assert {'advance_payment_order_id','balance_payment_order_id','advance_payment_draft_code','balance_payment_draft_code','advance_payment_key_id','balance_payment_key_id'} <= columns
           db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
