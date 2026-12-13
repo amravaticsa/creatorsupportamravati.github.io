@@ -4,12 +4,16 @@ on:
     paths:
       - 'workers/reels-sales-api/**'
       - 'migrations/0001_reels_sales.sql'
+      - 'migrations/0002_reels_inbound_dedup.sql'
+      - 'migrations/0003_reels_checkout_orders.sql'
       - '.github/workflows/reels-sales-ci.yml'
   push:
     branches: [feature/reels-sales-funnel]
     paths:
       - 'workers/reels-sales-api/**'
       - 'migrations/0001_reels_sales.sql'
+      - 'migrations/0002_reels_inbound_dedup.sql'
+      - 'migrations/0003_reels_checkout_orders.sql'
       - '.github/workflows/reels-sales-ci.yml'
 jobs:
   validate:
@@ -45,6 +49,9 @@ jobs:
           db = sqlite3.connect(':memory:')
           db.executescript(pathlib.Path('migrations/0001_reels_sales.sql').read_text())
           db.executescript(pathlib.Path('migrations/0002_reels_inbound_dedup.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0003_reels_checkout_orders.sql').read_text())
+          columns = {r[1] for r in db.execute('PRAGMA table_info(reels_orders)')}
+          assert {'advance_payment_order_id','balance_payment_order_id','advance_payment_draft_code','balance_payment_draft_code'} <= columns
           db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
           first = db.execute("SELECT changes()").fetchone()[0]
           db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
