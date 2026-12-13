@@ -202,8 +202,13 @@ async function inbound(env,payload){
       if(!/^\d{10,15}$/.test(wa)||!messageId) continue;
       const seen=await env.DB.prepare("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES (?,?)").bind(messageId,wa).run();
       if(!seen.meta?.changes) continue;
-      if(m.type==="text") await handleMessage(env,wa,m.text?.body||"");
-      else await sendText(env,wa,"Thanks! Please send your answer as text so I can continue the Reels Editing quotation. Type MENU to restart.");
+      try{
+        if(m.type==="text") await handleMessage(env,wa,m.text?.body||"");
+        else await sendText(env,wa,"Thanks! Please send your answer as text so I can continue the Reels Editing quotation. Type MENU to restart.");
+      }catch(error){
+        await env.DB.prepare("DELETE FROM reels_inbound_messages WHERE message_id=?").bind(messageId).run();
+        throw error;
+      }
     }
   }
 }
