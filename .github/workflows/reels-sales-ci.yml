@@ -91,7 +91,7 @@ jobs:
             const r = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/health');
             if (!r.ok) throw new Error('Staging Worker health endpoint returned HTTP ' + r.status);
             const j = await r.json();
-            if (j.ok !== true || j.service !== 'CSA Reels WhatsApp Sales' || j.databaseConfigured !== true || j.paymentApiConfigured !== true) {
+            if (j.ok !== true || j.service !== 'CSA Reels WhatsApp Sales' || j.databaseConfigured !== true || j.paymentApiEndpointConfigured !== true) {
               throw new Error('Staging Worker health check failed: ' + JSON.stringify(j));
             }
             const p = await fetch('https://csa-payment-api.creatorsupportamravati.workers.dev/health');
