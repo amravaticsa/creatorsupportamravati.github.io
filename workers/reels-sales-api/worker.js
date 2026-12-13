@@ -98,7 +98,8 @@ async function checkoutCreate(env,body){
 async function checkoutVerify(env,body){
   const order=await env.DB.prepare("SELECT * FROM reels_orders WHERE order_code=?").bind(clean(body.orderCode,40)).first();
   if(!order) return json({error:"Order not found"},404);
-  const stage=body.stage==="balance"?"balance":"advance";
+  if(!["advance","balance"].includes(body.stage)) return json({error:"Invalid payment stage"},400);
+  const stage=body.stage;
   const expectedId=stage==="advance"?order.advance_payment_order_id:order.balance_payment_order_id;
   const expectedAmount=stage==="advance"?Number(order.advance_paise):Number(order.balance_paise);
   if(!expectedId||body.razorpay_order_id!==expectedId) return json({error:"Payment order does not match this CSA order"},400);
