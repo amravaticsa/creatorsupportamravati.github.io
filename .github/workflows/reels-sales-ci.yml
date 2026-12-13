@@ -38,6 +38,20 @@ jobs:
               pass
           print('D1 migration and quantity constraints passed')
           PY
+      - name: Validate inbound webhook deduplication migration
+        run: |
+          python - <<'PY'
+          import sqlite3, pathlib
+          db = sqlite3.connect(':memory:')
+          db.executescript(pathlib.Path('migrations/0001_reels_sales.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0002_reels_inbound_dedup.sql').read_text())
+          db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
+          first = db.execute("SELECT changes()").fetchone()[0]
+          db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
+          second = db.execute("SELECT changes()").fetchone()[0]
+          assert first == 1 and second == 0, (first, second)
+          print('Inbound WhatsApp webhook deduplication passed')
+          PY
       - name: Smoke-test deployed staging Worker
         run: |
           node - <<'JS'
