@@ -21,6 +21,8 @@ on:
       - 'migrations/0002_reels_inbound_dedup.sql'
       - 'migrations/0003_reels_checkout_orders.sql'
       - 'migrations/0004_reels_checkout_refresh.sql'
+      - 'migrations/0005_reels_order_integrity.sql'
+      - 'migrations/0006_reels_revision_lifecycle.sql'
       - '.github/workflows/reels-sales-ci.yml'
 jobs:
   validate:
@@ -106,6 +108,9 @@ jobs:
           assert 'delivered:{from:["fully_paid","delivered"]' in worker
           assert 'balance_due' in worker and 'UPDATE reels_orders SET status=?' in worker
           assert 'Please enter your full name to continue.' in worker
+          assert "state='processing_order'" in worker
+          assert 'if(!claim.meta?.changes)' in worker
+          assert 'orderCreated=true' in worker
           assert 'fully_paid' in worker and 'advance_paid' in worker and 'preview_shared' in worker
           assert 'o.status!==\"fully_paid\"' not in admin
           assert 'includes(o.status)' in admin
