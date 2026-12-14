@@ -202,6 +202,7 @@ async function handleMessage(env,wa,text){
     }
     return;
   }
+  if(row.state==="processing_order"){await sendText(env,wa,"Your order confirmation is being processed. Please wait for the order details; do not send YES again.");return;}
   if(row.state==="ordered"){
     const pending=await env.DB.prepare("SELECT * FROM reels_orders WHERE wa_id=? AND status='awaiting_advance' ORDER BY created_at DESC LIMIT 1").bind(wa).first();
     if(pending&&!pending.advance_link_id){
