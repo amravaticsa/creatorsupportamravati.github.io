@@ -2,5 +2,47 @@
 <html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Secure Reels Payment | Creator Support Amravati</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f5f7fa;color:#172033;margin:0;padding:24px}.card{max-width:560px;margin:7vh auto;background:white;border:1px solid #e2e7ef;border-radius:18px;padding:28px;box-shadow:0 12px 34px #17203312}h1{font-size:25px;margin:0 0 12px}.muted{color:#596579;line-height:1.6}.amount{font-size:32px;font-weight:800;margin:22px 0}.btn{display:block;width:100%;border:0;border-radius:10px;background:#111;color:white;padding:15px;font-size:16px;font-weight:700;cursor:pointer}.btn:disabled{opacity:.5}.status{margin-top:16px;padding:12px;border-radius:9px;background:#eef4ff;line-height:1.5}.error{background:#fff0ef;color:#8f2018}.ok{background:#edf9f1;color:#176b35}
 </style></head><body><main class="card"><h1>Secure Reels Editing Payment</h1><p class="muted">Creator Support Amravati · Razorpay secure checkout</p><div id="order" class="muted">Loading your order…</div><div id="amount" class="amount"></div><button id="pay" class="btn" disabled>Preparing secure checkout…</button><div id="status" class="status" role="status">Please keep this page open until payment verification is complete.</div><p class="muted">Need help? +91 92255 15679 · amravati.csa@gmail.com</p></main><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script>
-(async function(){const API="https://csa-reels-sales-api.creatorsupportamravati.workers.dev";const p=new URLSearchParams(location.search),orderCode=p.get("orderCode"),stage=p.get("stage")==="balance"?"balance":"advance",btn=document.getElementById("pay"),status=document.getElementById("status");const msg=(s,c)=>{status.textContent=s;status.className="status "+(c||"")};const money=n=>"₹"+(Number(n)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});try{if(!orderCode)throw Error("Missing order reference");const r=await fetch(API+"/api/checkout/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({orderCode,stage})}),j=await r.json();if(!r.ok)throw Error(j.error||"Unable to prepare payment");document.getElementById("order").textContent="Order "+j.orderCode+" · "+(stage==="advance"?"50% advance":"Final balance");document.getElementById("amount").textContent=money(j.amount);if(!window.Razorpay)throw Error("Razorpay Checkout could not load");btn.disabled=false;btn.textContent="Pay securely with Razorpay";btn.onclick=()=>{btn.disabled=true;const checkout=new Razorpay({key:j.keyId,amount:j.amount,currency:j.currency,name:j.businessName,description:j.description,order_id:j.orderId,prefill:j.customer,theme:{color:"#0f9d8c"},handler:async response=>{msg("Payment submitted. Verifying securely…");try{const v=await fetch(API+"/api/checkout/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...response,orderCode,stage})}),result=await v.json();if(!v.ok||!result.verified)throw Error(result.error||"Payment verification failed");msg("Payment verified successfully. CSA has been notified on WhatsApp. Payment ID: "+result.paymentId,"ok");btn.textContent="Payment verified";}catch(e){msg("Payment could not be reconciled automatically: "+e.message+". Do not pay again. Contact CSA and share your Razorpay payment ID: "+response.razorpay_payment_id,"error");btn.disabled=false;btn.textContent="Retry verification";}} ,modal:{ondismiss:()=>{btn.disabled=false;btn.textContent="Pay securely with Razorpay";msg("Checkout closed. No payment confirmation has been recorded.");}}});checkout.on("payment.failed",e=>{msg("Payment failed: "+(e.error?.description||"Please contact CSA."),"error");btn.disabled=false;});checkout.open();};}catch(e){msg(e.message,"error");btn.disabled=true;btn.textContent="Payment unavailable";}})();
+(async function(){
+ const API="https://csa-reels-sales-api.creatorsupportamravati.workers.dev";
+ const p=new URLSearchParams(location.search),orderCode=p.get("orderCode"),stage=p.get("stage");
+ const btn=document.getElementById("pay"),status=document.getElementById("status");
+ let checkoutData=null,lastPaymentResponse=null,verificationBusy=false;
+ const msg=(s,c)=>{status.textContent=s;status.className="status "+(c||"");};
+ const money=n=>"₹"+(Number(n)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+ async function verifyPayment(response){
+   if(!response||verificationBusy)return;
+   verificationBusy=true;btn.disabled=true;btn.textContent="Verifying payment…";
+   msg("Payment submitted. Verifying securely…");
+   try{
+     const r=await fetch(API+"/api/checkout/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...response,orderCode,stage})});
+     const result=await r.json().catch(()=>({}));
+     if(!r.ok||!result.verified)throw Error(result.error||"Payment verification is pending.");
+     msg("Payment verified successfully. CSA has been notified on WhatsApp. Payment ID: "+result.paymentId,"ok");
+     btn.textContent="Payment verified";btn.disabled=true;btn.onclick=null;
+   }catch(e){
+     msg("Payment was submitted but verification needs another attempt: "+e.message+". Do not pay again. Use the button below to retry verification, or contact CSA with payment ID "+response.razorpay_payment_id,"error");
+     btn.disabled=false;btn.textContent="Retry payment verification";
+     btn.onclick=()=>verifyPayment(lastPaymentResponse);
+   }finally{verificationBusy=false;}
+ }
+ try{
+   if(!orderCode)throw Error("Missing order reference");
+   if(!["advance","balance"].includes(stage))throw Error("Invalid payment stage");
+   const r=await fetch(API+"/api/checkout/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({orderCode,stage})});
+   const j=await r.json().catch(()=>({}));
+   if(!r.ok)throw Error(j.error||"Unable to prepare payment");
+   checkoutData=j;
+   document.getElementById("order").textContent="Order "+j.orderCode+" · "+(stage==="advance"?"50% advance":"Final balance");
+   document.getElementById("amount").textContent=money(j.amount);
+   if(!window.Razorpay)throw Error("Razorpay Checkout could not load");
+   btn.disabled=false;btn.textContent="Pay securely with Razorpay";
+   btn.onclick=()=>{
+     if(lastPaymentResponse){verifyPayment(lastPaymentResponse);return;}
+     btn.disabled=true;
+     const checkout=new Razorpay({key:checkoutData.keyId,amount:checkoutData.amount,currency:checkoutData.currency,name:checkoutData.businessName,description:checkoutData.description,order_id:checkoutData.orderId,prefill:checkoutData.customer,theme:{color:"#0f9d8c"},handler:response=>{lastPaymentResponse=response;verifyPayment(response);},modal:{ondismiss:()=>{btn.disabled=false;btn.textContent="Pay securely with Razorpay";msg("Checkout closed. No payment confirmation has been recorded.");}}});
+     checkout.on("payment.failed",e=>{msg("Payment failed: "+(e.error?.description||"Please contact CSA."),"error");btn.disabled=false;btn.textContent="Pay securely with Razorpay";});
+     checkout.open();
+   };
+ }catch(e){msg(e.message,"error");btn.disabled=true;btn.textContent="Payment unavailable";}
+})();
 </script></body></html>
