@@ -111,6 +111,7 @@ jobs:
           assert "state='processing_order'" in worker
           assert 'if(!claim.meta?.changes)' in worker
           assert 'orderCreated=true' in worker
+          assert 'row.state===\"processing_order\"' in worker
           assert 'fully_paid' in worker and 'advance_paid' in worker and 'preview_shared' in worker
           assert 'o.status!==\"fully_paid\"' not in admin
           assert 'includes(o.status)' in admin
