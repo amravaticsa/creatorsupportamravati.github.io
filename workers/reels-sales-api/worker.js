@@ -183,12 +183,23 @@ async function handleMessage(env,wa,text){
   }
   if(row.state==="confirm"){
     if(!["yes","y","1"].includes(lower)){if(["no","n","cancel"].includes(lower)){await begin(env,wa);return;}await sendText(env,wa,"Reply YES to accept this quotation or NO to cancel it.");return;}
-    const id=crypto.randomUUID(),orderCode=data.orderCode,rate=PRICE_PAISE[data.package],total=data.total_paise,advance=data.advance_paise,balance=data.balance_paise;
-    await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief).run();
-    await save("ordered");
-    const order={id,order_code:orderCode,wa_id:wa,customer_name:data.name,customer_email:data.email,package:data.package,quantity:data.quantity,rate_paise:rate,total_paise:total,advance_paise:advance,balance_paise:balance};
-    const link=await createLink(env,order,"advance");
-    await sendText(env,wa,"Quotation accepted. Order: "+orderCode+"\nPay 50% advance ("+money(advance)+") securely using Razorpay:\n"+link.short_url+"\n\nThe remaining "+money(balance)+" is payable before final delivery. Order confirmation follows verified payment.");
+    // Atomically claim the confirmation so distinct Meta message IDs cannot create duplicate orders.
+    const claim=await env.DB.prepare("UPDATE reels_conversations SET state='processing_order',updated_at=CURRENT_TIMESTAMP WHERE wa_id=? AND state='confirm'").bind(wa).run();
+    if(!claim.meta?.changes){await sendText(env,wa,"Your order confirmation is already being processed. Please wait for the order details.");return;}
+    let orderCreated=false;
+    try{
+      const id=crypto.randomUUID(),orderCode=data.orderCode,rate=PRICE_PAISE[data.package],total=data.total_paise,advance=data.advance_paise,balance=data.balance_paise;
+      await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief).run();
+      orderCreated=true;
+      await save("ordered");
+      const order={id,order_code:orderCode,wa_id:wa,customer_name:data.name,customer_email:data.email,package:data.package,quantity:data.quantity,rate_paise:rate,total_paise:total,advance_paise:advance,balance_paise:balance};
+      const link=await createLink(env,order,"advance");
+      await sendText(env,wa,"Quotation accepted. Order: "+orderCode+"\\nPay 50% advance ("+money(advance)+") securely using Razorpay:\\n"+link.short_url+"\\n\\nThe remaining "+money(balance)+" is payable before final delivery. Order confirmation follows verified payment.");
+    }catch(error){
+      // Release only if the order insert did not commit; never reopen confirmation after order creation.
+      if(!orderCreated) await env.DB.prepare("UPDATE reels_conversations SET state='confirm',updated_at=CURRENT_TIMESTAMP WHERE wa_id=? AND state='processing_order'").bind(wa).run();
+      throw error;
+    }
     return;
   }
   if(row.state==="ordered"){
