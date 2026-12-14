@@ -112,6 +112,10 @@ jobs:
           assert 'if(!claim.meta?.changes)' in worker
           assert 'orderCreated=true' in worker
           assert 'row.state===\"processing_order\"' in worker
+          checkout = Path('reels-checkout.html').read_text()
+          assert 'Retry payment verification' in checkout
+          assert 'btn.onclick=()=>verifyPayment(lastPaymentResponse)' in checkout
+          assert 'if(lastPaymentResponse){verifyPayment(lastPaymentResponse);return;}' in checkout
           assert 'fully_paid' in worker and 'advance_paid' in worker and 'preview_shared' in worker
           assert 'o.status!==\"fully_paid\"' not in admin
           assert 'includes(o.status)' in admin
