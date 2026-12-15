@@ -36,8 +36,9 @@ main{width:min(980px,calc(100% - 28px));margin:34px auto 56px}.hero{background:l
 </section>
 <section class="panel">
 <h2>Reels Editing Enquiry Form</h2>
-<p class="intro">Fields marked * are required. If you have a sample or footage link, add it below. You can share large files through Google Drive with access enabled for the CSA team.</p>
+<p class="intro">Fields marked * are required. Your enquiry is securely recorded for the CSA team. If you have a sample or footage link, add it below.</p>
 <form id="reels-enquiry-form">
+<input id="website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" aria-label="Leave this field empty">
 <div class="grid">
 <div class="field"><label for="name">Your full name *</label><input id="name" name="name" autocomplete="name" required maxlength="80" placeholder="Enter your name"></div>
 <div class="field"><label for="phone">WhatsApp number *</label><input id="phone" name="phone" type="tel" autocomplete="tel" required pattern="[0-9+()\\s-]{8,18}" maxlength="18" placeholder="+91"></div>
@@ -59,7 +60,7 @@ main{width:min(980px,calc(100% - 28px));margin:34px auto 56px}.hero{background:l
 </form>
 </section>
 <section class="steps" aria-label="What happens next">
-<div class="step"><strong>1. Enquiry received</strong>Your completed details open in a WhatsApp message for you to send to CSA.</div>
+<div class="step"><strong>1. Enquiry received</strong>Your enquiry is saved, then a WhatsApp message opens for you to send to CSA.</div>
 <div class="step"><strong>2. Quote & approval</strong>CSA reviews the footage, editing style, quantity and deadline, then confirms the quote.</div>
 <div class="step"><strong>3. Payment & editing</strong>After you approve the quote, CSA shares payment instructions and confirms the order.</div>
 </section>
@@ -73,12 +74,22 @@ main{width:min(980px,calc(100% - 28px));margin:34px auto 56px}.hero{background:l
  const track=(name)=>{if(typeof window.gtag==='function')window.gtag('event',name,{form_name:'reels_editing_enquiry'});};
  const date=field('deadline');
  const today=new Date();today.setMinutes(today.getMinutes()-today.getTimezoneOffset());date.min=today.toISOString().slice(0,10);
- form.addEventListener('submit',function(event){
+ form.addEventListener('submit',async function(event){
   event.preventDefault();
   if(!form.reportValidity())return;
+  const waWindow=window.open('about:blank','_blank');
+  const submit=form.querySelector('button[type="submit"]');
+  submit.disabled=true;submit.textContent='Saving your enquiry…';
+  const payload={
+   name:value('name'),phone:value('phone'),quantity:value('quantity'),duration:value('duration'),
+   editingStyle:value('style'),platform:value('platform'),footageStatus:value('footage'),
+   language:value('language'),deadline:value('deadline'),budget:value('budget'),
+   reference:value('reference'),footageLink:value('footage-link'),notes:value('notes'),website:value('website')
+  };
   const lines=[
    'Hello Creator Support Amravati! I want to enquire about Reels editing.',
    '',
+   'CSA Enquiry ID: {LEAD_CODE}',
    'CUSTOMER DETAILS',
    'Name: '+value('name'),
    'WhatsApp: '+value('phone'),
@@ -98,10 +109,22 @@ main{width:min(980px,calc(100% - 28px));margin:34px auto 56px}.hero{background:l
    '',
    'Please review my requirements and share the quotation and delivery timeline.'
   ];
-  track('reels_editing_enquiry_handoff');
-  const url='https://api.whatsapp.com/send?phone=919225515679&text='+encodeURIComponent(lines.join('\n'));
-  const opened=window.open(url,'_blank','noopener');
-  if(!opened)window.location.href=url;
+  try{
+   const response=await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/api/lead/reels',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.ok)throw new Error(result.error||'Could not save your enquiry. Please try again.');
+   lines[2]='CSA Enquiry ID: '+result.leadCode;
+   track('reels_editing_enquiry_handoff');
+   const url='https://api.whatsapp.com/send?phone=919225515679&text='+encodeURIComponent(lines.join('\\n'));
+   if(waWindow)waWindow.location.href=url;else window.location.href=url;
+   submit.textContent='Enquiry saved — continue in WhatsApp';
+  }catch(error){
+   if(waWindow)waWindow.close();
+   alert(error.message||'Something went wrong. Please try again.');
+   submit.disabled=false;submit.textContent='Send Enquiry to CSA on WhatsApp ↗';
+  }
  });
 })();
 </script>
