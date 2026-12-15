@@ -49,12 +49,12 @@
        field(grid,'50% advance',money(o.advance_paise));field(grid,'Balance',money(o.balance_paise));field(grid,'Customer email',o.customer_email);
        card.append(grid);
        const actions=el('div',undefined,'actions');
-       const addAction=(label,action,confirmText,cls)=>{
+       const addAction=(label,action,confirmText,cls,statusValue)=>{
          const b=el('button',label,'btn'+(cls?' '+cls:''));b.type='button';b.addEventListener('click',async()=>{
            if(confirmText&&!window.confirm(confirmText))return;
            b.disabled=true;message.textContent='Updating '+o.order_code+'…';
            try{
-             const response=await fetch(API+'/api/admin/order',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+sessionToken},body:JSON.stringify({orderCode:o.order_code,action,status:action==='status'?label.toLowerCase():undefined})});
+             const response=await fetch(API+'/api/admin/order',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+sessionToken},body:JSON.stringify({orderCode:o.order_code,action,status:action==='status'?statusValue:undefined})});
              const result=await response.json().catch(()=>({}));
              if(!response.ok||result.ok!==true)throw new Error(result.error||'Order update failed.');
              message.textContent=result.shortUrl?'Balance payment link sent to customer on WhatsApp.':'Order updated: '+o.order_code;
@@ -62,10 +62,10 @@
            }catch(e){message.className='status error';message.textContent=e.message;b.disabled=false;}
          });actions.append(b);
        };
-       if(o.status==='advance_paid')addAction('Start editing','status','Start editing this order?');
-       if(o.status==='editing_started')addAction('Preview shared','status','Mark preview as shared?');
+       if(o.status==='advance_paid')addAction('Start editing','status','Start editing this order?',null,'editing');
+       if(o.status==='editing_started')addAction('Preview shared','status','Mark preview as shared?',null,'preview');
        if(['advance_paid','editing_started','preview_shared'].includes(o.status))addAction('Request final balance','balance_link','Send the final balance payment link to this customer on WhatsApp.','warn');
-       if(o.status==='fully_paid')addAction('Mark delivered','status','Confirm that the final files are ready and mark this order delivered.','warn');
+       if(o.status==='fully_paid')addAction('Mark delivered','status','Confirm that the final files are ready and mark this order delivered.','warn','delivered');
        card.append(actions);list.append(card);
      });
      message.textContent=orders.length+' order(s) loaded.';refresh.hidden=false;
