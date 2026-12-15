@@ -117,7 +117,7 @@ main{width:min(980px,calc(100% - 28px));margin:34px auto 56px}.hero{background:l
    if(!response.ok||!result.ok)throw new Error(result.error||'Could not save your enquiry. Please try again.');
    lines[2]='CSA Enquiry ID: '+result.leadCode;
    track('reels_editing_enquiry_handoff');
-   const url='https://api.whatsapp.com/send?phone=919225515679&text='+encodeURIComponent(lines.join('\\n'));
+   const url='https://api.whatsapp.com/send?phone=919225515679&text='+encodeURIComponent(lines.join('\n'));
    if(waWindow)waWindow.location.href=url;else window.location.href=url;
    submit.textContent='Enquiry saved — continue in WhatsApp';
   }catch(error){
