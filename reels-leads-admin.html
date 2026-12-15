@@ -55,7 +55,7 @@
     addField(grid,'Delivery date',item.deadline);addField(grid,'Budget',item.budget);
     addField(grid,'Notes',item.notes);card.append(grid);
     const links=el('div',undefined,'links');
-    if(item.phone){const digits=String(item.phone).replace(/\\D/g,'');const phone=digits.length===10?'91'+digits:digits;const a=el('a','Open WhatsApp');a.href='https://wa.me/'+phone;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
+    if(item.phone){const digits=String(item.phone).replace(/\D/g,'');const phone=digits.length===10?'91'+digits:digits;const a=el('a','Open WhatsApp');a.href='https://wa.me/'+phone;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}
     [['Reference video',item.reference_url],['Raw footage / Drive',item.footage_url]].forEach(([label,url])=>{if(url){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)){const a=el('a',label);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);}}catch{}}});
     card.append(links);list.append(card);
    });
