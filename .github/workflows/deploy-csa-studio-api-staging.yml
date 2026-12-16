@@ -1,0 +1,38 @@
+name: Validate CSA Studio API (isolated staging)
+
+on:
+  push:
+    branches:
+      - feature/csa-studio-professional-core
+    paths:
+      - "studio/api/**"
+      - "studio/migrations/**"
+      - "tests/csa-studio-render-runner.test.cjs"
+      - ".github/workflows/deploy-csa-studio-api-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Worker JavaScript
+        run: |
+          node --check studio/api/worker.js
+          node --check studio/api/render-container.js
+      - name: Run render runner security tests
+        run: node --test tests/csa-studio-render-runner.test.cjs
+
+      - name: Run CSA Studio editor session auth regression tests
+        run: node --test tests/csa-studio-editor-session-auth.test.cjs
+      - name: Validate FFmpeg runner Python syntax
+        run: python -m py_compile studio/render-worker/render_worker.py
+      - name: Confirm render migration files exist
+        run: |
+          test -s studio/migrations/0002_render_orchestration.sql
