@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#111827">
+<title>CSA Studio · Video Editor</title>
+<link rel="stylesheet" href="studio.css?v=1">
+</head>
+<body>
+<div class="app-shell">
+<header class="topbar">
+ <a class="brand" href="/global-platform/portal.html"><img src="/assets/images/logo.png" alt="CSA" onerror="this.hidden=true"><span>CSA <b>STUDIO</b><small>AI Video Editor</small></span></a>
+ <div class="top-actions"><span id="user-chip" class="user-chip">Checking account…</span><a class="button ghost" href="/global-platform/portal.html">CSA Global</a><button id="signout" class="button ghost" type="button">Sign out</button></div>
+</header>
+<main id="studio-app" hidden>
+ <section class="welcome-row"><div><p class="eyebrow">CREATOR SUPPORT AMRAVATI · ONLINE EDITOR</p><h1>Your creative workspace</h1><p class="muted">Create a project, add footage and prepare your edit. Your original media stays in this browser during this preview session.</p></div><button id="new-project" class="button primary">＋ New project</button></section>
+ <div class="notice" id="backend-notice"><b>Development preview:</b> The editor workspace and local preview controls are active. Cloud project saving, AI processing and final rendering will be enabled after the authenticated Studio API and render service are connected. No video is uploaded to CSA servers from this preview.</div>
+ <section class="workspace">
+  <aside class="panel media-panel">
+   <div class="panel-heading"><h2>Media Library</h2><span class="count" id="media-count">0 files</span></div>
+   <label class="upload-drop" for="media-input"><span class="upload-icon">＋</span><b>Import media</b><small>Video, audio and images · local preview</small><input id="media-input" type="file" accept="video/*,audio/*,image/*" multiple></label>
+   <div id="media-list" class="media-list"><div class="empty">Your imported files will appear here.</div></div>
+   <div class="panel-heading lower"><h3>Project settings</h3></div>
+   <label class="field-label" for="project-name">Project name</label><input id="project-name" class="field" value="Untitled CSA Project" maxlength="100">
+   <label class="field-label" for="aspect">Canvas format</label><select id="aspect" class="field"><option value="16:9">YouTube · 16:9</option><option value="9:16">Reels / Shorts · 9:16</option><option value="1:1">Square · 1:1</option><option value="4:5">Social portrait · 4:5</option></select>
+  </aside>
+  <section class="center-column">
+   <div class="panel preview-panel">
+    <div class="panel-heading"><h2>Preview</h2><span class="status-pill">LOCAL PREVIEW</span></div>
+    <div class="preview-stage" id="preview-stage"><video id="preview-video" playsinline controls></video><div id="preview-overlay" class="preview-overlay"></div><div id="preview-empty" class="preview-empty"><span>▶</span><b>Import a video to begin</b><small>Your preview appears here</small></div></div>
+    <div class="transport"><button id="play" class="button dark" type="button">▶ Play</button><span id="timecode">00:00.0 / 00:00.0</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek video"></div>
+   </div>
+   <div class="panel timeline-panel">
+    <div class="panel-heading"><h2>Timeline</h2><span class="muted" id="timeline-duration">No clip selected</span></div>
+    <div class="trim-controls">
+     <div><label for="trim-start">In point (sec)</label><input id="trim-start" type="number" min="0" step="0.1" value="0"></div>
+     <div><label for="trim-end">Out point (sec)</label><input id="trim-end" type="number" min="0" step="0.1" value="0"></div>
+     <button id="apply-trim" class="button secondary" type="button">Apply range</button>
+    </div>
+    <div class="tracks" id="tracks"><div class="track"><span>VIDEO 1</span><div class="track-lane empty-lane">Import media to populate timeline</div></div><div class="track"><span>AUDIO</span><div class="track-lane"></div></div><div class="track"><span>TEXT</span><div class="track-lane"></div></div></div>
+    <p class="hint">Current milestone: media import, preview, seek and trim-range planning. Multi-clip compositing and encoded export are in the next rendering milestone.</p>
+   </div>
+  </section>
+  <aside class="panel tools-panel">
+   <div class="panel-heading"><h2>Editing tools</h2></div>
+   <section class="tool-section"><h3>Text & title overlay</h3><label class="field-label" for="overlay-text">Overlay text</label><textarea id="overlay-text" class="field" rows="3" maxlength="160" placeholder="Add a title or call to action…"></textarea><label class="field-label" for="overlay-position">Position</label><select id="overlay-position" class="field"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></section>
+   <section class="tool-section"><h3>Captions</h3><textarea id="caption-text" class="field" rows="4" placeholder="Paste or draft captions here. AI transcription will be connected in the next milestone."></textarea><p class="hint">SRT import/export and automatic Hindi/English transcription are planned.</p></section>
+   <section class="tool-section"><h3>AI editing assistant</h3><div class="ai-card"><span class="ai-icon">✦</span><b>CSA AI Edit Plan</b><p class="muted">Prepare an editing brief from your project settings and selected footage.</p><button id="make-plan" class="button secondary full" type="button">Prepare edit plan</button><pre id="ai-plan" class="plan-output" hidden></pre></div></section>
+   <section class="tool-section"><h3>Project files</h3><button id="save-draft" class="button secondary full" type="button">Save local project draft</button><button id="download-project" class="button ghost full" type="button">Download project JSON</button><p id="save-status" class="hint" role="status">Local draft saves settings only, not video files.</p></section>
+  </aside>
+ </section>
+ <footer class="app-footer"><span>CSA Studio · Development Preview</span><span>Cloud sync · AI processing · MP4 export: pending integration</span></footer>
+</main>
+<section id="login-required" class="login-card" hidden><div class="login-mark">CSA</div><p class="eyebrow">SECURE WORKSPACE</p><h1>Sign in to CSA Global</h1><p class="muted">CSA Studio is available to registered CSA Global users. Sign in with your registered account to continue.</p><a class="button primary" href="/global-platform/login.html">Continue to secure login</a></section>
+</div>
+<script src="studio.js?v=1"></script>
+</body></html>
