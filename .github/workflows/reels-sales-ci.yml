@@ -18,6 +18,7 @@ on:
     paths:
       - 'workers/reels-sales-api/**'
       - 'reels-editing.html'
+      - 'reels-sales-admin.html'
       - 'reels-checkout.html'
       - 'migrations/0001_reels_sales.sql'
       - 'migrations/0002_reels_inbound_dedup.sql'
