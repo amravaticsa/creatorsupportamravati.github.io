@@ -16,4 +16,4 @@ invocation_logs = true
 persist = true
 
 [vars]
-CSA_PAYMENT_API_URL = "https://csa-payment-api.creatorsupportamravati.workers.dev"
+CSA_PAYMENT_API_URL = "https://csa-reels-payment-test-api.creatorsupportamravati.workers.dev"
