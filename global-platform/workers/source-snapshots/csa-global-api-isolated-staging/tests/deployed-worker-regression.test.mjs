@@ -90,7 +90,7 @@ test("Exact duplicate Razorpay refund webhooks can recover interrupted processin
 
 test("Editor deposit refund webhooks cannot regress processed or failed terminal states", () => {
   assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
-  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status ELSE 'unknown' END"));
+  assert.ok(source.includes("status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
   assert.ok(source.includes("persistedRefund.provider_refund_id!==refundEntity.id"));
   assert.ok(source.includes("const finalStatus=persistedRefund.status"));
 });
