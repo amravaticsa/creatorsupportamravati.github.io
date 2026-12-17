@@ -5,7 +5,7 @@ const CORS_HEADERS = {"access-control-allow-origin":"https://creatorsupportamrav
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...CORS_HEADERS}});
 const money = p => "₹" + (Number(p)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const enc = new TextEncoder();
-const DEFAULT_PAYMENT_API = "https://csa-payment-api.creatorsupportamravati.workers.dev";
+const DEFAULT_PAYMENT_API = "https://csa-reels-payment-test-api.creatorsupportamravati.workers.dev";
 function paymentApiBase(env){return String(env.CSA_PAYMENT_API_URL||DEFAULT_PAYMENT_API).replace(/\/$/,"");}
 function checkoutEnabled(env){
   const base=paymentApiBase(env);
