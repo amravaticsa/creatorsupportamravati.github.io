@@ -505,6 +505,8 @@ test("Mismatched provider refund responses cannot overwrite another refund's pro
   const clientMismatch = source.slice(source.indexOf('if(payload.payment_id!==refund.provider_payment_id'), source.indexOf('const next=payload.status===', source.indexOf('if(payload.payment_id!==refund.provider_payment_id')));
   assert.ok(clientMismatch.includes("FROM client_refund_requests other WHERE other.provider_refund_id=?"));
   assert.ok(clientMismatch.includes("FROM editor_deposit_refunds other WHERE other.provider_refund_id=?"));
+  assert.ok(clientMismatch.includes("WHERE id=? AND status='processing' AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
+  assert.ok(clientMismatch.includes("refund.id,payload.id,payload.id,payload.id"));
 });
 
 test("All client and editor refund write paths reject provider refund IDs already used by another refund", () => {
