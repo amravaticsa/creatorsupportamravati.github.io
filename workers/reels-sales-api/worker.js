@@ -89,7 +89,7 @@ async function checkoutCreate(env,body){
     : await env.DB.prepare("UPDATE reels_orders SET balance_payment_draft_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status=? AND balance_payment_order_id IS NULL AND balance_payment_draft_code IS NULL").bind(draftCode,order.id,expectedStatus).run();
   if(!reserve.meta?.changes) return json({error:"Another checkout request is being prepared. Refresh this page in a few seconds."},409);
   try{
-    const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentType:"full",draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:false});
+    const created=await paymentApi(env,"/api/create-order",{totalAmount:amount/100,paymentStage:stage,orderCode:order.order_code,projectTotalAmount:Number(order.total_paise)/100,draftCode,name:order.customer_name,email:order.customer_email,contact:order.wa_id,whatsappOptIn:false});
     if(!created.orderId||!created.keyId||Number(created.amount)!==amount) throw new Error("Payment service returned an unexpected order amount");
     const save=stage==="advance"
       ? await env.DB.prepare("UPDATE reels_orders SET advance_payment_order_id=?,advance_payment_key_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND advance_payment_draft_code=? AND advance_payment_order_id IS NULL").bind(created.orderId,created.keyId,order.id,draftCode).run()
