@@ -1822,9 +1822,10 @@ async function handle(req,env){
     const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
     if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
      const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
-     await env.DB.prepare("UPDATE client_refund_requests SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id).run();
-     await log(env,clientPayment.user_id,"client_refund_webhook_mismatch","client_refund",refund.id,detail);
-     return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference mismatch requires Finance reconciliation."});
+     await env.DB.prepare("UPDATE client_refund_requests SET status='unknown',provider_response_json=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)").bind(JSON.stringify(detail).slice(0,3000),refund.id,refundEntity.id).run();
+     const mismatchRefund=await env.DB.prepare("SELECT status FROM client_refund_requests WHERE id=? AND payment_id=?").bind(refund.id,clientPayment.id).first();
+     await log(env,clientPayment.user_id,"client_refund_webhook_mismatch","client_refund",refund.id,{...detail,persisted_status:mismatchRefund?.status||null});
+     return out({ok:true,processed:false,refund_status:mismatchRefund?.status||refund.status,reason:"Refund amount, currency or provider reference mismatch requires Finance reconciliation."});
     }
     const incoming=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"processing";
     const responseJson=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
@@ -1872,9 +1873,10 @@ async function handle(req,env){
    const refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id;
    if(!amountMatches||!currencyMatches||!sourceMatches||!refundIdMatches){
     const detail={event,refund_id:refundEntity.id,received_amount:refundEntity.amount??null,received_currency:refundEntity.currency??null,expected_amount:refund.amount_minor,expected_currency:refund.currency,refund_id_conflict:!refundIdMatches,source_conflict:!sourceMatches};
-    await env.DB.prepare("UPDATE editor_deposit_refunds SET status=CASE WHEN status='processed' THEN status ELSE 'unknown' END,provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=?").bind(JSON.stringify(detail).slice(0,3000),refund.id,payment.id).run();
-    await log(env,payment.user_id,"editor_deposit_refund_unknown","deposit_refund",payment.id,detail);
-    return out({ok:true,processed:false,refund_status:"unknown",reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
+    await env.DB.prepare("UPDATE editor_deposit_refunds SET status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)").bind(JSON.stringify(detail).slice(0,3000),refund.id,payment.id,refundEntity.id).run();
+    const mismatchRefund=await env.DB.prepare("SELECT status FROM editor_deposit_refunds WHERE id=? AND payment_id=?").bind(refund.id,payment.id).first();
+    await log(env,payment.user_id,"editor_deposit_refund_unknown","deposit_refund",payment.id,{...detail,persisted_status:mismatchRefund?.status||null});
+    return out({ok:true,processed:false,refund_status:mismatchRefund?.status||refund.status,reason:"Refund amount, currency or provider reference did not match the full CSA deposit."});
    }
    const status=event==="refund.processed"?"processed":event==="refund.failed"?"failed":"pending";
    const refundResponse=JSON.stringify({event,refund_id:refundEntity.id,amount:refundEntity.amount,currency:refundEntity.currency}).slice(0,3000);
