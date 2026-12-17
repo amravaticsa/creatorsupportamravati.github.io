@@ -153,6 +153,14 @@ test("Client refund webhooks bind provider events to the exact CSA refund reques
   assert.ok(source.includes("refundIdMatches=!refund.provider_refund_id||refund.provider_refund_id===refundEntity.id"));
 });
 
+test("Refund webhook mismatches cannot downgrade terminal states or overwrite another provider refund identity", () => {
+  assert.ok(source.includes("WHERE id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
+  assert.ok(source.includes("WHERE id=? AND payment_id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
+  assert.ok(source.includes("const mismatchRefund=await env.DB.prepare(\"SELECT status FROM client_refund_requests WHERE id=? AND payment_id=?\").bind(refund.id,clientPayment.id).first()"));
+  assert.ok(source.includes("const mismatchRefund=await env.DB.prepare(\"SELECT status FROM editor_deposit_refunds WHERE id=? AND payment_id=?\").bind(refund.id,payment.id).first()"));
+  assert.ok(source.includes("refund_status:mismatchRefund?.status||refund.status"));
+});
+
 test("Client refund webhooks preserve terminal states and verify payment refund totals", () => {
   assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
   assert.ok(source.includes("WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
