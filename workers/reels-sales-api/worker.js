@@ -1,7 +1,8 @@
 const GRAPH_VERSION = "v26.0";
 const PRICE_PAISE = { basic: 29900, advanced: 59900 };
-const ORIGIN = "https://creatorsupportamravati.in";
-const CORS_HEADERS = {"access-control-allow-origin":"https://creatorsupportamravati.in","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"};
+// Isolated preview origin for staging checkout tests; production domain remains unchanged.
+const ORIGIN = "https://feature-reels-sales-funnel.csa-reels-preview.pages.dev";
+const CORS_HEADERS = {"access-control-allow-origin":"https://feature-reels-sales-funnel.csa-reels-preview.pages.dev","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Content-Type,Authorization","access-control-max-age":"86400","vary":"Origin"};
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...CORS_HEADERS}});
 const money = p => "₹" + (Number(p)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const enc = new TextEncoder();
