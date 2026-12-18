@@ -89,7 +89,7 @@ test("Exact duplicate Razorpay refund webhooks can recover interrupted processin
 });
 
 test("Editor deposit refund webhooks cannot regress processed or failed terminal states", () => {
-  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
+  assert.ok(source.includes("status=CASE WHEN status IN ('processed','failed') THEN status ELSE ? END"));
   assert.ok(source.includes("status='unknown',provider_response=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND payment_id=? AND status NOT IN ('processed','failed') AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
   assert.ok(source.includes("persistedRefund.provider_refund_id!==refundEntity.id"));
   assert.ok(source.includes("const finalStatus=persistedRefund.status"));
@@ -162,7 +162,7 @@ test("Refund webhook mismatches cannot downgrade terminal states or overwrite an
 });
 
 test("Client refund webhooks preserve terminal states and verify payment refund totals", () => {
-  assert.ok(source.includes("status=CASE WHEN status='processed' THEN status WHEN status='failed' AND ?!='processed' THEN status ELSE ? END"));
+  assert.ok(source.includes("status=CASE WHEN status IN ('processed','failed') THEN status ELSE ? END"));
   assert.ok(source.includes("WHERE id=? AND (provider_refund_id IS NULL OR provider_refund_id=?)"));
   assert.ok(source.includes("SUM(amount_minor),0) AS total FROM client_refund_requests WHERE payment_id=? AND status='processed'"));
   assert.ok(source.includes("UPDATE payments SET status=CASE WHEN (SELECT COALESCE(SUM(amount_minor),0) FROM client_refund_requests WHERE payment_id=? AND status='processed')>=amount_minor THEN 'refunded' ELSE 'partially_refunded' END"));
