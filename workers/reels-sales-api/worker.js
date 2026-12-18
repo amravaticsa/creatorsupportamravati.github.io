@@ -56,8 +56,12 @@ async function createLink(env,order,kind){
   return {short_url};
 }
 async function paymentApi(env,path,payload){
-  const base=paymentApiBase(env);
-  const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+  const init={method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)};
+  // Prefer a Cloudflare service binding for worker-to-worker calls; it avoids
+  // routing the internal request back through the public workers.dev hostname.
+  const r=env.PAYMENT_API
+    ? await env.PAYMENT_API.fetch(new Request("https://payment-api.internal"+path,init))
+    : await fetch(paymentApiBase(env)+path,init);
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(j.detail||j.error||"CSA payment service failed ("+r.status+")");
   return j;
