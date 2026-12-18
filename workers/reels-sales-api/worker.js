@@ -183,12 +183,36 @@ async function handleMessage(env,wa,text){
   }
   if(row.state==="brief"){
     data.brief=lower==="none"?"No additional instructions":msg;
+    await save("video_type");
+    await sendText(env,wa,"What type of video do you need edited? For example: Instagram Reel, YouTube Short, business promo, product video, talking-head, event video, or other.");
+    return;
+  }
+  if(row.state==="video_type"){
+    data.video_type=msg;
+    await save("language");
+    await sendText(env,wa,"Which language should we use for captions, titles or on-screen text? (Hindi, Marathi, English, bilingual, or another language.)");
+    return;
+  }
+  if(row.state==="language"){
+    data.language=msg;
+    await save("location");
+    await sendText(env,wa,"Which city and state are you contacting us from? This helps us coordinate footage and delivery.");
+    return;
+  }
+  if(row.state==="location"){
+    data.location=msg;
+    await save("platform");
+    await sendText(env,wa,"Where will you publish this video, and what is its purpose? (Instagram, YouTube, Facebook, WhatsApp, advertisement, brand awareness, etc.)");
+    return;
+  }
+  if(row.state==="platform"){
+    data.platform_purpose=msg;
     data.orderCode=code();
     data.total_paise=data.quantity*PRICE_PAISE[data.package];
     data.advance_paise=Math.round(data.total_paise/2);
     data.balance_paise=data.total_paise-data.advance_paise;
     await save("confirm");
-    await sendText(env,wa,"Please confirm your quotation before payment:\n\nOrder reference: "+data.orderCode+"\nPackage: "+(data.package==="basic"?"Basic Editing":"Advanced Editing")+"\nQuantity: "+data.quantity+" Reel(s)\nRate: "+money(PRICE_PAISE[data.package])+" / Reel\nTotal: "+money(data.total_paise)+"\n50% advance: "+money(data.advance_paise)+"\nBalance before final delivery: "+money(data.balance_paise)+"\n\nReply YES to accept and receive the secure Razorpay payment link, or NO to cancel.");
+    await sendText(env,wa,"Please confirm your quotation before payment:\n\nOrder reference: "+data.orderCode+"\nPackage: "+(data.package==="basic"?"Basic Editing":"Advanced Editing")+"\nQuantity: "+data.quantity+" Reel(s)\nRate: "+money(PRICE_PAISE[data.package])+" / Reel\nVideo type: "+data.video_type+"\nLanguage: "+data.language+"\nLocation: "+data.location+"\nPlatform / purpose: "+data.platform_purpose+"\nEditing brief: "+data.brief+"\nTotal: "+money(data.total_paise)+"\n50% advance: "+money(data.advance_paise)+"\nBalance before final delivery: "+money(data.balance_paise)+"\n\nReply YES to accept and receive the secure Razorpay payment link, or NO to cancel.");
     return;
   }
   if(row.state==="confirm"){
@@ -199,7 +223,7 @@ async function handleMessage(env,wa,text){
     let orderCreated=false;
     try{
       const id=crypto.randomUUID(),orderCode=data.orderCode,rate=PRICE_PAISE[data.package],total=data.total_paise,advance=data.advance_paise,balance=data.balance_paise;
-      await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief).run();
+      await env.DB.prepare("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise,brief,video_type,language,location,platform_purpose,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_advance')").bind(id,orderCode,wa,data.name,data.email,data.package,data.quantity,rate,total,advance,balance,data.brief,data.video_type,data.language,data.location,data.platform_purpose).run();
       orderCreated=true;
       await save("ordered");
       const order={id,order_code:orderCode,wa_id:wa,customer_name:data.name,customer_email:data.email,package:data.package,quantity:data.quantity,rate_paise:rate,total_paise:total,advance_paise:advance,balance_paise:balance};
@@ -302,7 +326,7 @@ export default {async fetch(request,env){
   if(url.pathname==="/api/admin/orders"&&request.method==="GET"){
     const token=request.headers.get("authorization")||"";
     if(!env.CSA_ADMIN_TOKEN||!equal(token,"Bearer "+env.CSA_ADMIN_TOKEN))return json({error:"Unauthorized"},401);
-    const result=await env.DB.prepare("SELECT order_code,customer_name,customer_email,wa_id,package,quantity,total_paise,advance_paise,balance_paise,status,created_at FROM reels_orders ORDER BY created_at DESC LIMIT 100").all();
+    const result=await env.DB.prepare("SELECT order_code,customer_name,customer_email,wa_id,package,quantity,video_type,language,location,platform_purpose,total_paise,advance_paise,balance_paise,status,created_at FROM reels_orders ORDER BY created_at DESC LIMIT 100").all();
     return json({orders:result.results||[]});
   }
   if(url.pathname==="/api/admin/order"&&request.method==="POST")return adminAction(request,env);
