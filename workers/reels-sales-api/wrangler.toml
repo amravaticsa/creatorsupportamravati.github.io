@@ -2,6 +2,10 @@ name = "csa-reels-sales-api"
 main = "worker.js"
 compatibility_date = "2026-12-13"
 
+[[services]]
+binding = "PAYMENT_API"
+service = "csa-reels-payment-test-api"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "csa-reels-sales-staging"
