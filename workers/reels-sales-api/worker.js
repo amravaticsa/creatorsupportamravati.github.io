@@ -120,11 +120,15 @@ async function checkoutVerify(env,body){
   if(stage==="advance"){
     const updated=await env.DB.prepare("UPDATE reels_orders SET advance_payment_id=?,status='advance_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_advance'").bind(body.razorpay_payment_id,order.id).run();
     if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
-    await sendText(env,order.wa_id,"Advance payment received and verified ✅\\n\\nOrder: "+order.order_code+"\\nAdvance paid: "+money(expectedAmount)+"\\nBalance due before final delivery: "+money(order.balance_paise)+"\\n\\nPlease share your original video footage and editing instructions with our team.");
+    if(!String(order.brief||"").startsWith("SYNTHETIC TEST ORDER")){
+      await sendText(env,order.wa_id,"Advance payment received and verified ✅\\n\\nOrder: "+order.order_code+"\\nAdvance paid: "+money(expectedAmount)+"\\nBalance due before final delivery: "+money(order.balance_paise)+"\\n\\nPlease share your original video footage and editing instructions with our team.");
+    }
   }else{
     const updated=await env.DB.prepare("UPDATE reels_orders SET balance_payment_id=?,status='fully_paid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='balance_due'").bind(body.razorpay_payment_id,order.id).run();
     if(!updated.meta?.changes) return json({received:true,alreadyProcessed:true});
-    await sendText(env,order.wa_id,"Final balance payment verified ✅\\nOrder: "+order.order_code+"\\nYour payment is complete. Thank you for choosing Creator Support Amravati!");
+    if(!String(order.brief||"").startsWith("SYNTHETIC TEST ORDER")){
+      await sendText(env,order.wa_id,"Final balance payment verified ✅\\nOrder: "+order.order_code+"\\nYour payment is complete. Thank you for choosing Creator Support Amravati!");
+    }
   }
   return json({received:true,verified:true,stage,orderCode:order.order_code,paymentId:body.razorpay_payment_id});
 }
