@@ -9,7 +9,8 @@ const DEFAULT_PAYMENT_API = "https://csa-reels-payment-test-api.creatorsupportam
 function paymentApiBase(env){return String(env.CSA_PAYMENT_API_URL||DEFAULT_PAYMENT_API).replace(/\/$/,"");}
 function checkoutEnabled(env){
   const base=paymentApiBase(env);
-  return base!==DEFAULT_PAYMENT_API||env.CSA_ALLOW_LIVE_PAYMENTS==="true";
+  // Permit the isolated Razorpay Test API by default; require explicit opt-in for any non-test endpoint.
+  return base===DEFAULT_PAYMENT_API||env.CSA_ALLOW_LIVE_PAYMENTS==="true";
 }
 async function hmac(secret, message) {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
