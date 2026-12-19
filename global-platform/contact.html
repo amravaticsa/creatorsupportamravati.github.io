@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Start a Project | CSA Global</title>
+<meta name="description" content="Contact Creator Support Amravati to discuss your creative production project.">
+<link rel="stylesheet" href="assets/global.css">
+<style>
+.contact-wrap{max-width:980px;margin:0 auto;padding:64px 24px}.contact-hero{padding:54px 0}.contact-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:22px}.panel{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:28px}.panel h2{margin-top:0}.field{display:grid;gap:7px;margin:14px 0}.field label{font-weight:600}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}.field textarea{min-height:110px}.cta{display:inline-block;padding:13px 20px;background:#111827;color:white;border-radius:8px;text-decoration:none;font-weight:700;border:0;cursor:pointer}.muted{color:#64748b;line-height:1.7}@media(max-width:700px){.contact-grid{grid-template-columns:1fr}.contact-wrap{padding:38px 18px}}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><span>Creator Support Amravati · CSA Global</span><span>Your creative production partner</span></div></div>
+<header class="nav"><a class="brand" href="index.html"><img src="../assets/images/logo.png" alt="Creator Support Amravati logo" width="48" height="48" style="object-fit:contain;vertical-align:middle;margin-right:10px">CSA <span>GLOBAL</span></a><nav class="navlinks"><a href="index.html">Home</a><a href="#project-brief">Start a Project</a></nav></header>
+<main class="contact-wrap">
+<section class="contact-hero"><span class="eyebrow">LET'S WORK TOGETHER</span><h1>Tell us about your project.</h1><p class="muted">Share a few details below. The form will prepare a WhatsApp message for CSA so you can review it and send it directly to our team.</p></section>
+<div class="contact-grid">
+<section class="panel" id="project-brief"><h2>Submit a project brief</h2>
+<form id="briefForm">
+<div class="field"><label for="name">Your name</label><input id="name" name="name" required autocomplete="name"></div>
+<div class="field"><label for="service">Service required</label><select id="service" name="service" required><option value="">Select a service</option><option>Reels / Short Video Editing</option><option>Long-form Video Editing</option><option>Video Shooting / Production</option><option>Photography</option><option>Podcast Production</option><option>Social Media Management</option><option>Website / Digital Marketing</option><option>Other Creative Project</option></select></div>
+<div class="field"><label for="platform">Platform / purpose</label><input id="platform" name="platform" placeholder="Instagram, YouTube, business promotion, etc."></div>
+<div class="field"><label for="budget">Approximate budget</label><input id="budget" name="budget" placeholder="Your budget (optional)"></div>
+<div class="field"><label for="deadline">Preferred deadline</label><input id="deadline" name="deadline" placeholder="Date or timeline"></div>
+<div class="field"><label for="details">Project details</label><textarea id="details" name="details" required placeholder="Describe what you need, video duration, language, references, etc."></textarea></div>
+<button class="cta" type="submit">Continue to WhatsApp</button>
+</form>
+<p class="muted">WhatsApp will open with your message prepared. Please review and press Send. Your enquiry is not a confirmed booking.</p>
+</section>
+<aside class="panel"><h2>Contact CSA</h2><p class="muted">Creator Support Amravati<br>Amravati, Maharashtra, India</p><p><strong>WhatsApp / Phone</strong><br><a href="https://wa.me/919225515679" target="_blank" rel="noopener">+91 92255 15679</a></p><p><strong>Email</strong><br><a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a></p><p><strong>Working hours</strong><br>Monday–Saturday, 10 AM–7 PM IST</p><a class="cta" href="https://wa.me/919225515679?text=Hello%20CSA%2C%20I%20need%20help%20with%20a%20project." target="_blank" rel="noopener">Chat with CSA</a><p class="muted"><a href="index.html#workflow">← Back to How It Works</a></p></aside>
+</div>
+</main>
+<footer class="footer"><div class="wrap">© Creator Support Amravati · CSA Global</div></footer>
+<script>
+document.getElementById('briefForm').addEventListener('submit',function(e){
+ e.preventDefault();
+ const d=new FormData(this);
+ const lines=['Hello Creator Support Amravati, I would like to discuss a project.','Name: '+d.get('name'),'Service: '+d.get('service'),'Platform / purpose: '+(d.get('platform')||'Not specified'),'Budget: '+(d.get('budget')||'Not specified'),'Deadline: '+(d.get('deadline')||'Not specified'),'Project details: '+d.get('details')];
+ window.open('https://wa.me/919225515679?text='+encodeURIComponent(lines.join('\n')),'_blank','noopener');
+});
+</script>
+</body></html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>Reels Editing Services & Pricing | Creator Support Amravati</title>
+<meta name="description" content="Book Basic Reels Editing at ₹299 per Reel or Advanced Reels Editing at ₹599 per Reel. Get a quotation and secure Razorpay checkout through WhatsApp.">
+<link rel="stylesheet" href="assets/css/style.css?v=20261213-reels-funnel">
+<style>
+.rf-wrap{max-width:850px;margin:42px auto;padding:18px}.rf-card{background:#fff;border:1px solid #e7eaf0;border-radius:18px;padding:26px;box-shadow:0 12px 34px rgba(20,35,60,.07)}.rf-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.rf-choice{display:block;border:1px solid #d7deea;border-radius:12px;padding:16px;cursor:pointer}.rf-choice:has(input:checked){border-color:#0f9d8c;background:#f0faf8}.rf-price{font-size:27px;font-weight:800;margin:8px 0}.rf-note{font-size:14px;color:#626b79;line-height:1.6}.rf-field{display:block;font-weight:650;margin:16px 0 7px}.rf-quote{background:#f5f7fa;border-radius:12px;padding:16px;margin-top:20px}.rf-quote p{display:flex;justify-content:space-between;gap:12px;margin:8px 0}.rf-total{font-size:20px;font-weight:800;border-top:1px solid #dce2ea;padding-top:12px}.rf-btn{display:block;width:100%;border:0;border-radius:10px;background:#128c7e;color:#fff;font:inherit;font-weight:750;padding:15px;margin-top:20px;cursor:pointer}
+@media(max-width:600px){.rf-grid{grid-template-columns:1fr}.rf-card{padding:19px}}
+</style>
+</head>
+<body>
+<main class="rf-wrap"><section class="rf-card">
+<span class="section-kicker">Creator Support Amravati · Reels Editing</span>
+<h1>Professional Reels Editing</h1>
+<p>Choose your editing package and number of Reels. Your estimated quotation and 50% advance are calculated automatically.</p>
+<div class="rf-grid" role="radiogroup" aria-label="Editing package">
+<label class="rf-choice"><input type="radio" name="package" value="basic" checked> <strong>Basic Editing</strong><div class="rf-price">₹299 <small>/ Reel</small></div><span class="rf-note">Clean cuts, basic transitions, music sync and standard export.</span></label>
+<label class="rf-choice"><input type="radio" name="package" value="advanced"> <strong>Advanced Editing</strong><div class="rf-price">₹599 <small>/ Reel</small></div><span class="rf-note">Enhanced pacing, advanced transitions, effects and polished visual treatment.</span></label>
+</div>
+<label class="rf-field" for="quantity">Number of Reels</label>
+<input id="quantity" type="number" min="1" max="50" step="1" value="1" style="box-sizing:border-box;width:100%;padding:12px;border:1px solid #ccd3df;border-radius:9px;font:inherit">
+<section class="rf-quote" aria-live="polite">
+<h2 style="margin-top:0">Your quotation estimate</h2>
+<p><span>Package</span><strong id="packageName">Basic Editing</strong></p>
+<p><span>Rate per Reel</span><strong id="rate">₹299.00</strong></p>
+<p><span>Quantity</span><strong id="qtyText">1</strong></p>
+<p class="rf-total"><span>Total project amount</span><strong id="total">₹299.00</strong></p>
+<p><span>Estimated 50% advance</span><strong id="advance">₹149.50</strong></p>
+<p><span>Balance before final delivery</span><strong id="balance">₹149.50</strong></p>
+<p class="rf-note">Final quotation is confirmed in WhatsApp after your editing brief. No payment is taken on this page.</p>
+</section>
+<button class="rf-btn" id="whatsappBook" type="button">Continue booking on WhatsApp</button>
+<p class="rf-note">CSA will collect your name, email and editing instructions in WhatsApp. Your secure Razorpay checkout is shared after you confirm the quotation. For help: <a href="tel:+919225515679">+91 92255 15679</a> · <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a>.</p>
+</section></main>
+<script>
+(function(){
+ const prices={basic:299,advanced:599};
+ const rupees=n=>"₹"+Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+ function selected(){return document.querySelector('input[name="package"]:checked').value}
+ function quote(){
+  const type=selected(),qty=Math.max(1,Math.min(50,Math.floor(Number(document.getElementById("quantity").value)||1))),rate=prices[type],total=rate*qty,advance=Math.round(total*50)/100;
+  document.getElementById("quantity").value=qty;
+  document.getElementById("packageName").textContent=type==="basic"?"Basic Editing":"Advanced Editing";
+  document.getElementById("rate").textContent=rupees(rate);
+  document.getElementById("qtyText").textContent=qty;
+  document.getElementById("total").textContent=rupees(total);
+  document.getElementById("advance").textContent=rupees(advance);
+  document.getElementById("balance").textContent=rupees(total-advance);
+  return {type,qty};
+ }
+ document.querySelectorAll('input[name="package"]').forEach(x=>x.addEventListener("change",quote));
+ document.getElementById("quantity").addEventListener("input",quote);
+ quote();
+ document.getElementById("whatsappBook").addEventListener("click",()=>{
+  const q=quote(),message="BOOK_REELS|"+q.type+"|"+q.qty;
+  window.location.href="https://wa.me/919225515679?text="+encodeURIComponent(message);
+ });
+})();
+</script>
+</body></html>

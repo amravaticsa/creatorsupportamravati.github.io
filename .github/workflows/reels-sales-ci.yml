@@ -1,0 +1,149 @@
+name: Reels WhatsApp Sales Funnel CI
+on:
+  pull_request:
+    paths:
+      - 'workers/reels-sales-api/**'
+      - 'reels-editing.html'
+      - 'reels-sales-admin.html'
+      - 'reels-checkout.html'
+      - 'migrations/0001_reels_sales.sql'
+      - 'migrations/0002_reels_inbound_dedup.sql'
+      - 'migrations/0003_reels_checkout_orders.sql'
+      - 'migrations/0004_reels_checkout_refresh.sql'
+      - 'migrations/0005_reels_order_integrity.sql'
+      - 'migrations/0006_reels_revision_lifecycle.sql'
+      - '.github/workflows/reels-sales-ci.yml'
+  push:
+    branches: [feature/reels-sales-funnel]
+    paths:
+      - 'workers/reels-sales-api/**'
+      - 'reels-editing.html'
+      - 'reels-sales-admin.html'
+      - 'reels-checkout.html'
+      - 'migrations/0001_reels_sales.sql'
+      - 'migrations/0002_reels_inbound_dedup.sql'
+      - 'migrations/0003_reels_checkout_orders.sql'
+      - 'migrations/0004_reels_checkout_refresh.sql'
+      - 'migrations/0005_reels_order_integrity.sql'
+      - 'migrations/0006_reels_revision_lifecycle.sql'
+      - '.github/workflows/reels-sales-ci.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check workers/reels-sales-api/worker.js
+      - name: Validate D1 migration and core constraints
+        run: |
+          python - <<'PY'
+          import sqlite3, pathlib
+          sql = pathlib.Path('migrations/0001_reels_sales.sql').read_text()
+          db = sqlite3.connect(':memory:')
+          db.executescript(sql)
+          tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          assert {'reels_conversations','reels_orders','reels_webhook_events'} <= tables
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('1','CSA-RL-TEST','919999999999','Test','test@example.com','basic',2,29900,59800,29900,29900)")
+          try:
+              db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('2','CSA-RL-TEST2','919999999999','Test','test@example.com','basic',0,29900,0,0,0)")
+              raise AssertionError('quantity constraint did not reject zero')
+          except sqlite3.IntegrityError:
+              pass
+          print('D1 migration and quantity constraints passed')
+          PY
+      - name: Validate inbound webhook deduplication migration
+        run: |
+          python - <<'PY'
+          import sqlite3, pathlib
+          db = sqlite3.connect(':memory:')
+          db.executescript(pathlib.Path('migrations/0001_reels_sales.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0002_reels_inbound_dedup.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0003_reels_checkout_orders.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0004_reels_checkout_refresh.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0005_reels_order_integrity.sql').read_text())
+          db.executescript(pathlib.Path('migrations/0006_reels_revision_lifecycle.sql').read_text())
+          # A normal order lifecycle must be allowed.
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('life','CSA-RL-LIFE','919999999999','Test','test@example.com','basic',1,29900,29900,15000,14900)")
+          for status in ('advance_paid','editing_started','preview_shared','editing_started','preview_shared','balance_due','fully_paid','delivered'):
+              db.execute("UPDATE reels_orders SET status=? WHERE id='life'", (status,))
+          # An unpaid order must never be marked delivered.
+          db.execute("INSERT INTO reels_orders (id,order_code,wa_id,customer_name,customer_email,package,quantity,rate_paise,total_paise,advance_paise,balance_paise) VALUES ('guard','CSA-RL-GUARD','919999999999','Test','test@example.com','basic',1,29900,29900,15000,14900)")
+          try:
+              db.execute("UPDATE reels_orders SET status='delivered' WHERE id='guard'")
+              raise AssertionError('unpaid order was incorrectly allowed to become delivered')
+          except sqlite3.IntegrityError:
+              pass
+          # A payment order reference cannot be reused across CSA orders.
+          db.execute("UPDATE reels_orders SET advance_payment_order_id='order_unique' WHERE id='life'")
+          try:
+              db.execute("UPDATE reels_orders SET advance_payment_order_id='order_unique' WHERE id='guard'")
+              raise AssertionError('duplicate Razorpay order reference was accepted')
+          except sqlite3.IntegrityError:
+              pass
+          columns = {r[1] for r in db.execute('PRAGMA table_info(reels_orders)')}
+          assert {'advance_payment_order_id','balance_payment_order_id','advance_payment_draft_code','balance_payment_draft_code','advance_payment_key_id','balance_payment_key_id'} <= columns
+          db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
+          first = db.execute("SELECT changes()").fetchone()[0]
+          db.execute("INSERT OR IGNORE INTO reels_inbound_messages (message_id,wa_id) VALUES ('wamid.test','919999999999')")
+          second = db.execute("SELECT changes()").fetchone()[0]
+          assert first == 1 and second == 0, (first, second)
+          print('Inbound WhatsApp webhook deduplication and Checkout schema passed')
+          PY
+      - name: Validate website-to-WhatsApp booking path
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          page = Path('reels-editing.html').read_text()
+          worker = Path('workers/reels-sales-api/worker.js').read_text()
+          admin = Path('reels-sales-admin.html').read_text()
+          assert 'https://wa.me/919225515679?text=' in page
+          assert 'const booking=msg.match(' in worker
+          assert 'INSERT OR IGNORE INTO reels_inbound_messages' in worker
+          assert 'if(!seen.meta?.changes) continue;' in worker
+          assert 'DELETE FROM reels_inbound_messages WHERE message_id=?' in worker
+          assert worker.count('Invalid payment stage') == 2
+          assert '/api/razorpay-webhook' not in worker
+          assert 'csa-payment-api.creatorsupportamravati.workers.dev' not in page
+          assert '/api/create-order' not in page
+          assert 'delivered:{from:["fully_paid","delivered"]' in worker
+          assert 'balance_due' in worker and 'UPDATE reels_orders SET status=?' in worker
+          assert 'Please enter your full name to continue.' in worker
+          assert "state='processing_order'" in worker
+          assert 'if(!claim.meta?.changes)' in worker
+          assert 'orderCreated=true' in worker
+          assert 'row.state===\"processing_order\"' in worker
+          checkout = Path('reels-checkout.html').read_text()
+          assert 'Retry payment verification' in checkout
+          assert 'btn.onclick=()=>verifyPayment(lastPaymentResponse)' in checkout
+          assert 'if(lastPaymentResponse){verifyPayment(lastPaymentResponse);return;}' in checkout
+          assert 'fully_paid' in worker and 'advance_paid' in worker and 'preview_shared' in worker
+          assert 'o.status!==\"fully_paid\"' not in admin
+          assert 'includes(o.status)' in admin
+          print('WhatsApp booking route, legacy payment bypass removal and paid-delivery state guards passed.')
+          PY
+      - name: Smoke-test deployed staging Worker
+        run: |
+          node - <<'JS'
+          (async () => {
+            const r = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/health');
+            if (!r.ok) throw new Error('Staging Worker health endpoint returned HTTP ' + r.status);
+            const j = await r.json();
+            if (j.ok !== true || j.service !== 'CSA Reels WhatsApp Sales' || j.databaseConfigured !== true || j.paymentApiEndpointConfigured !== true || typeof j.checkoutEnabled !== 'boolean') {
+              throw new Error('Staging Worker health check failed: ' + JSON.stringify(j));
+            }
+            const p = await fetch('https://csa-reels-payment-test-api.creatorsupportamravati.workers.dev/health');
+            if (!p.ok) throw new Error('Isolated Razorpay Test API health endpoint returned HTTP ' + p.status);
+            const payment = await p.json();
+            if (payment.ok !== true || payment.service !== 'CSA Reels Payment Test API' || payment.environment !== 'test' || payment.configured !== true || payment.liveKeysAccepted !== false || payment.databaseBound !== true) {
+              throw new Error('Isolated Razorpay Test API is not safely configured: ' + JSON.stringify(payment));
+            }
+            const preflight = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/api/checkout/create', {method:'OPTIONS', headers:{Origin:'https://creatorsupportamravati.in','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'}});
+            if (preflight.status !== 204 || preflight.headers.get('access-control-allow-origin') !== 'https://creatorsupportamravati.in') throw new Error('Checkout CORS preflight failed');
+            const invalid = await fetch('https://csa-reels-sales-api.creatorsupportamravati.workers.dev/api/checkout/create', {method:'POST',headers:{'content-type':'application/json',Origin:'https://creatorsupportamravati.in'},body:JSON.stringify({orderCode:'CSA-RL-DOESNOTEXIST',stage:'advance'})});
+            if (invalid.status !== 404) throw new Error('Unknown checkout order should return 404, got ' + invalid.status);
+            console.log('Reels staging Worker, D1, shared Payment API, Checkout CORS and invalid-order guard passed.');
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
