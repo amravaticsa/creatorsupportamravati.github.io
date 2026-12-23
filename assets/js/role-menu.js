@@ -20,6 +20,13 @@ async function loadSharedShell(){
  }catch(e){console.warn("CSA shared header/footer fallback:",e)}
 }
 await loadSharedShell();
+// Load blog discovery components on legacy blog pages that do not use the premium article script.
+if (location.pathname.indexOf('/blog/') === 0 && !document.querySelector('script[data-csa-recommendations]')) {
+ const recommendations=document.createElement('script');
+ recommendations.src='/assets/js/csa-blog-recommendations.js?v=20261223-1';
+ recommendations.dataset.csaRecommendations='1';
+ document.head.appendChild(recommendations);
+}
 // Public pages keep account sign-in routes out of visitor navigation.
 return;
 })();
