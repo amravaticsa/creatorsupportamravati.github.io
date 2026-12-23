@@ -27,6 +27,13 @@ The static website remains hosted on GitHub Pages. Firebase is used only for Goo
 3. Confirm the same Like/comment appears in a second browser session.
 
 
+## Custom package enquiry management
+- The Digital Marketing page saves custom package requests to Firestore collection `csaCustomPackageEnquiries` only after the customer enters a name and phone number and checks the consent box.
+- The customer is then directed to WhatsApp with the selected requirements. The Firestore record is created before the WhatsApp handoff.
+- The verified admin account `amravati.csa@gmail.com` can review the latest 100 records in `analytics-dashboard.html` and update the status to New, Contacted, Quoted, Won or Lost.
+- IMPORTANT: Publish the updated `firebase/firestore.rules` in Firebase Console > Firestore Database > Rules. GitHub commits do not publish Firebase security rules. Until the new rules are published, public submissions and admin enquiry listing will be rejected by Firestore.
+- The public create rule validates the submitted fields and limits their lengths, but it is not a substitute for Firebase App Check or abuse monitoring. Enable App Check for the web app before high-volume public promotion and review unusual submission activity.
+
 ## Comment moderation
 - The public comment list is readable by visitors. Posting requires a signed-in, verified Google account.
 - The account `amravati.csa@gmail.com` is configured as the CSA moderator in the website code and Firestore rules. Sign in with this exact verified Google account to see **Delete comment** controls on every article.
@@ -37,6 +44,7 @@ The static website remains hosted on GitHub Pages. Firebase is used only for Goo
 ## Data model
 - Firestore: `csaArticles/{articleId}/likes/{uid}`
 - Firestore: `csaArticles/{articleId}/comments/{commentId}`
+- Firestore: `csaCustomPackageEnquiries/{enquiryId}` — customer-consented custom digital marketing package enquiries. Public create is restricted by field/type/length checks; only the verified CSA admin can read, update status or delete.
 - Realtime Database: `presence/{randomSessionId}`, `stats/*`, and `stats/sharesByPath/{articleId}`
 
 Article page views are recorded under `stats/pageViewsByPath/{articleId}` and share clicks under `stats/sharesByPath/{articleId}`. Share clicks are approximate (one count per browser session per article), not verified unique shares. The presence counter represents connected browser sessions and is approximate; it is not a verified count of unique human visitors. Public comments and display names are visible to other visitors. Review the privacy policy before enabling these features.
