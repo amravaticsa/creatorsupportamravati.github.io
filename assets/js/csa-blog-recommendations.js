@@ -152,7 +152,7 @@
       suggestedList.replaceChildren(...suggested.map(item => makeCard(item, true)));
       if (nextItem && nextItem.href.replace(/^\\//, '') !== currentPath && !main.querySelector('.csa-next-blog')) {
         const nextSection = document.createElement('section');
-        nextSection.className = 'csa-next-blog';
+        nextSection.className = 'csa-next-blog csa-related-blogs';
         nextSection.setAttribute('aria-labelledby', 'csa-next-blog-heading');
         nextSection.innerHTML = '<div class="csa-related-heading"><span>CONTINUE READING</span><h2 id="csa-next-blog-heading">Next Blog</h2><p>Continue to the next article in the CSA blog collection.</p></div><div class="csa-next-blog-card"></div>';
         nextSection.querySelector('.csa-next-blog-card').append(makeCard(nextItem, false));
