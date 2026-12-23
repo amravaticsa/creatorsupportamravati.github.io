@@ -39,5 +39,61 @@ service cloud.firestore {
           || (request.auth.token.email == "amravati.csa@gmail.com"
             && request.auth.token.email_verified == true));
     }
+
+    // Custom digital marketing package enquiries.
+    // Public create only with strict field validation; reads and updates are CSA-admin only.
+    match /csaCustomPackageEnquiries/{enquiryId} {
+      function isCsaAdmin() {
+        return request.auth != null
+          && request.auth.token.email == "amravati.csa@gmail.com"
+          && request.auth.token.email_verified == true;
+      }
+      allow create: if request.resource.data.keys().hasAll([
+          'name','phone','business','location','goal','adBudget','notes',
+          'selectedServices','estimatedMonthly','estimatedOneTime',
+          'customQuoteRequired','source','status','consent','createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name','phone','business','location','goal','adBudget','notes',
+          'selectedServices','estimatedMonthly','estimatedOneTime',
+          'customQuoteRequired','source','status','consent','createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^[0-9+() -]{8,18}$')
+        && request.resource.data.business is string
+        && request.resource.data.business.size() <= 80
+        && request.resource.data.location is string
+        && request.resource.data.location.size() <= 80
+        && request.resource.data.goal is string
+        && request.resource.data.goal.size() <= 80
+        && request.resource.data.adBudget is string
+        && request.resource.data.adBudget.size() <= 40
+        && request.resource.data.notes is string
+        && request.resource.data.notes.size() <= 500
+        && request.resource.data.selectedServices is list
+        && request.resource.data.selectedServices.size() >= 1
+        && request.resource.data.selectedServices.size() <= 9
+        && request.resource.data.estimatedMonthly is number
+        && request.resource.data.estimatedMonthly >= 0
+        && request.resource.data.estimatedMonthly <= 10000000
+        && request.resource.data.estimatedOneTime is number
+        && request.resource.data.estimatedOneTime >= 0
+        && request.resource.data.estimatedOneTime <= 10000000
+        && request.resource.data.customQuoteRequired is bool
+        && request.resource.data.source == 'digital-marketing-custom-builder'
+        && request.resource.data.status == 'new'
+        && request.resource.data.consent == true
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if isCsaAdmin();
+      allow update: if isCsaAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status','updatedAt'])
+        && request.resource.data.status in ['new','contacted','quoted','won','lost']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isCsaAdmin();
+    }
   }
 }
