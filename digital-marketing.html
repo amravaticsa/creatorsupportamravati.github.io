@@ -209,6 +209,8 @@
 <label class="dm-custom-option"><input type="checkbox" data-service="On-location photo/video shoot" data-rate="0" data-period="custom"><span><strong>On-location photo / video shoot</strong><small>Tell us your shoot requirements; travel, duration, crew and equipment will be quoted separately.</small></span><span class="dm-custom-rate">Custom quote</span></label>
 </div>
 <div class="dm-custom-fields">
+<label>Your name *<input id="dm-custom-name" type="text" maxlength="80" autocomplete="name" placeholder="Your full name" required></label>
+<label>Mobile / WhatsApp number *<input id="dm-custom-phone" type="tel" maxlength="18" autocomplete="tel" placeholder="Your contact number" required></label>
 <label>Business / brand name<input id="dm-custom-business" type="text" maxlength="80" placeholder="Your business name"></label>
 <label>City / service location<input id="dm-custom-location" type="text" maxlength="80" placeholder="e.g. Amravati"></label>
 <label>Primary business goal<select id="dm-custom-goal"><option value="More customer enquiries">More customer enquiries</option><option value="Brand awareness">Brand awareness</option><option value="Online sales">Online sales</option><option value="Website traffic">Website traffic</option><option value="Local visibility">Local visibility</option><option value="Other / consultation needed">Other / consultation needed</option></select></label>
@@ -221,6 +223,8 @@
 <div class="dm-custom-lines" id="dm-custom-lines"><div class="dm-custom-empty">No services selected yet.</div></div>
 <p>Monthly recurring estimate: <strong id="dm-custom-monthly">₹0</strong><br>One-time estimate: <strong id="dm-custom-onetime">₹0</strong></p>
 <button type="button" class="dm-btn" id="dm-custom-send">Send requirements &amp; get final quote ↗</button>
+<p id="dm-custom-save-status" role="status" aria-live="polite" style="font-size:11px;margin:9px 0 0;color:#dbeafe">Your details will be saved securely for CSA follow-up after you consent.</p>
+<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:11px;color:#e2e8f0"><input id="dm-custom-consent" type="checkbox" style="margin-top:2px;accent-color:#fff"><span>I agree that CSA may save these details and contact me about this quotation. See the <a href="/privacy-policy.html" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Privacy Policy</a>. *</span></label>
 <p>Advertising spend, applicable taxes and third-party costs are not included. Final pricing is confirmed after scope, account access, location and timelines are reviewed by CSA.</p>
 </aside>
 </div>
@@ -251,8 +255,12 @@
 </main>
 <footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><img src="assets/images/logo.png" alt="Creator Support Amravati" width="48" height="48"><span>Creator Support <span>Amravati</span></span></a><p>Creative production and digital growth solutions for businesses, creators and brands worldwide.</p><p>Vyanktesh Complex, Shop No. F-101, Mahendra Colony, Amravati, Maharashtra 444604, India</p></div><div><h3>Explore</h3><div class="footer-links"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Our Services</a><a href="portfolio.html">Portfolio</a><a href="blog.html">Blog &amp; Insights</a><a href="contact.html">Contact</a></div></div><div><h3>Policies</h3><div class="footer-links"><a href="privacy-policy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-policy.html">Refund Policy</a><a href="disclaimer.html">Disclaimer</a><a href="copyright-policy.html">Copyright Policy</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="tel:+919225515679">+91 92255 15679</a><a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a><span>Monday–Saturday · 10:00 AM–7:00 PM (IST)</span></div></div></div><div class="footer-bottom"><span>© 2026 Creator Support Amravati. All rights reserved.</span><span>Serving clients in India and worldwide.</span></div></div><nav class="footer-quick-links" aria-label="Important website links" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;padding:14px 12px;margin-top:16px;border-top:1px solid rgba(128,128,128,.25);font-size:14px;text-align:center"><a href="/about.html">About Us</a><span aria-hidden="true">|</span><a href="/contact.html">Contact Us</a><span aria-hidden="true">|</span><a href="/privacy-policy.html">Privacy Policy</a><span aria-hidden="true">|</span><a href="/terms.html">Terms &amp; Conditions</a><span aria-hidden="true">|</span><a href="/refund-policy.html">Refund Policy</a><span aria-hidden="true">|</span><a href="/disclaimer.html">Disclaimer</a><span aria-hidden="true">|</span><a href="/copyright-policy.html">Copyright Policy</a><span aria-hidden="true">|</span><a href="/editorial-policy.html">Editorial Policy</a></nav></footer>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="assets/js/firebase-config.js"></script>
 <script>
 (function(){
+"use strict";
 var root=document.getElementById('dm-custom-quote');if(!root)return;
 var options=[].slice.call(root.querySelectorAll('#dm-custom-options .dm-custom-option'));
 var inr=function(n){return '₹'+Math.round(n).toLocaleString('en-IN')};
@@ -265,17 +273,31 @@ document.getElementById('dm-custom-monthly').textContent=inr(monthly)+'/month';d
 document.getElementById('dm-custom-lines').innerHTML=lines.length?lines.map(function(x){return '<div><span>'+x.name+(x.period==='quantity'?' × '+x.qty:'')+'</span><strong>'+(x.period==='custom'?'Custom':inr(x.total)+(x.period==='monthly'?'/mo':x.period==='one-time'?' one-time':''))+'</strong></div>'}).join(''):'<div class="dm-custom-empty">No services selected yet.</div>';
 }
 options.forEach(function(row){row.querySelectorAll('input').forEach(function(el){el.addEventListener('change',update);el.addEventListener('input',update)})});
-document.getElementById('dm-custom-send').addEventListener('click',function(){
+var send=document.getElementById('dm-custom-send'),status=document.getElementById('dm-custom-save-status');
+send.addEventListener('click',async function(){
 var lines=getLines();if(!lines.length){alert('Please select at least one service to build your custom package.');return;}
+var name=document.getElementById('dm-custom-name').value.trim(),phone=document.getElementById('dm-custom-phone').value.trim();
+var consent=document.getElementById('dm-custom-consent').checked;
+if(name.length<2){alert('Please enter your name.');document.getElementById('dm-custom-name').focus();return;}
+if(!/^[0-9+()\s-]{8,18}$/.test(phone)){alert('Please enter a valid mobile / WhatsApp number.');document.getElementById('dm-custom-phone').focus();return;}
+if(!consent){alert('Please provide consent so CSA can save and follow up on your quotation request.');return;}
 var monthly=lines.filter(function(x){return x.period==='monthly'}).reduce(function(a,x){return a+x.total},0),once=lines.filter(function(x){return x.period==='one-time'}).reduce(function(a,x){return a+x.total},0);
-var business=document.getElementById('dm-custom-business').value.trim()||'Not provided',location=document.getElementById('dm-custom-location').value.trim()||'Not provided';
-var msg=['Hello CSA, I want a customised digital marketing package.','Business: '+business,'Location: '+location,'Goal: '+document.getElementById('dm-custom-goal').value,'Monthly ad spend budget: '+document.getElementById('dm-custom-budget').value,'Selected requirements:'].concat(lines.map(function(x){return '- '+x.name+(x.period==='quantity'?' × '+x.qty:'')+': '+(x.period==='custom'?'Custom quote':inr(x.total)+(x.period==='monthly'?' / month':x.period==='one-time'?' one-time':''))}),['Estimated recurring service fee: '+inr(monthly)+'/month','Estimated one-time fee: '+inr(once),'Additional notes: '+(document.getElementById('dm-custom-notes').value.trim()||'None'),'Please review these requirements and share the final quotation, scope and timeline.','Note: I understand this is an indicative estimate; ad spend and applicable taxes are extra.']).join('\n');
-window.open('https://wa.me/919225515679?text='+encodeURIComponent(msg),'_blank','noopener');
+var business=document.getElementById('dm-custom-business').value.trim(),location=document.getElementById('dm-custom-location').value.trim();
+var data={name:name,phone:phone,business:business,location:location,goal:document.getElementById('dm-custom-goal').value,adBudget:document.getElementById('dm-custom-budget').value,notes:document.getElementById('dm-custom-notes').value.trim(),selectedServices:lines.map(function(x){return x.name+(x.period==='quantity'?' × '+x.qty:'')+' — '+(x.period==='custom'?'Custom quote':inr(x.total)+(x.period==='monthly'?' / month':x.period==='one-time'?' one-time':''))}),estimatedMonthly:monthly,estimatedOneTime:once,customQuoteRequired:lines.some(function(x){return x.period==='custom'}),source:'digital-marketing-custom-builder',status:'new',consent:true};
+send.disabled=true;send.textContent='Saving your enquiry…';status.textContent='Saving your enquiry securely…';
+try{
+if(!window.firebase||!window.CSA_FIREBASE_CONFIG)throw new Error('CSA enquiry database is not configured.');
+if(!firebase.apps.length)firebase.initializeApp(window.CSA_FIREBASE_CONFIG);
+await firebase.firestore().collection('csaCustomPackageEnquiries').add(Object.assign({},data,{createdAt:firebase.firestore.FieldValue.serverTimestamp()}));
+status.textContent='Enquiry saved successfully. Opening WhatsApp so you can also send the details to CSA.';
+var msg=['Hello CSA, I have submitted a custom digital marketing package enquiry.','Name: '+name,'Phone: '+phone,'Business: '+(business||'Not provided'),'Location: '+(location||'Not provided'),'Goal: '+data.goal,'Monthly ad spend budget: '+data.adBudget,'Selected requirements:'].concat(lines.map(function(x){return '- '+x.name+(x.period==='quantity'?' × '+x.qty:'')+': '+(x.period==='custom'?'Custom quote':inr(x.total)+(x.period==='monthly'?' / month':x.period==='one-time'?' one-time':''))}),['Estimated recurring service fee: '+inr(monthly)+'/month','Estimated one-time fee: '+inr(once),'Additional notes: '+(data.notes||'None'),'Please review this saved enquiry and share the final quotation, scope and timeline.','Ad spend and applicable taxes are extra.']).join('\n');
+window.location.href='https://wa.me/919225515679?text='+encodeURIComponent(msg);
+}catch(err){console.error('CSA custom package enquiry save failed:',err);status.textContent='Could not save the enquiry to CSA. Please contact us on WhatsApp and share your selected package. (Database permissions may need publishing.)';send.disabled=false;send.textContent='Try saving enquiry again ↗';}
 });
 update();
 })();
 </script>
-\n<script src="assets/js/firebase-config.js"></script>
+\n
 <script src="assets/js/csa-engagement.js"></script>
 <script src="/assets/js/role-menu.js?v=20261121"></script>
 <script src="assets/js/csa-enquiry.js"></script>
