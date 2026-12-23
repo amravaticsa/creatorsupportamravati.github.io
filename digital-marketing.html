@@ -57,6 +57,71 @@
 .dm-pricing-overview .dm-overview-card{display:block;text-decoration:none;color:inherit;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}.dm-pricing-overview .dm-overview-card:hover{transform:translateY(-4px);box-shadow:0 18px 42px #17255418}.dm-pricing-overview .dm-overview-card .dm-btn{display:flex;text-align:center;white-space:normal;line-height:1.4;margin-top:20px}.dm-details-intro{text-align:center;margin:52px auto 24px;scroll-margin-top:28px}.dm-details-intro h3{font-size:clamp(23px,3vw,30px);margin:9px 0}.dm-details-intro p{font-size:13px;line-height:1.7;color:#667085;margin:0}.dm-pricing:not(.dm-pricing-overview) .dm-price{scroll-margin-top:28px}
 
 .dm-special-overview{margin-top:12px}.dm-special-card{display:block;text-decoration:none;color:inherit;transition:transform .2s ease,box-shadow .2s ease}.dm-special-card:hover{transform:translateY(-4px);box-shadow:0 18px 42px #17255418}.dm-special-card .dm-btn{display:flex;white-space:normal;line-height:1.4;margin-top:18px}.dm-special-details{margin-top:50px}.dm-special-title{text-align:center;margin:0 auto 24px}.dm-special-title h3{font-size:clamp(23px,3vw,30px);margin:9px 0}.dm-special-title p{font-size:13px;line-height:1.8;color:#667085}.dm-special-detail{margin:12px 0;border:1px solid var(--dm-line);border-radius:15px;background:#fff;overflow:hidden;scroll-margin-top:22px}.dm-special-detail[open]{box-shadow:0 12px 32px #1725540d;border-color:#c9c5ff}.dm-special-detail summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:19px 21px;cursor:pointer;list-style:none}.dm-special-detail summary::-webkit-details-marker{display:none}.dm-special-detail summary span{display:grid;gap:5px}.dm-special-detail summary b{font-size:16px;color:#171b32}.dm-special-detail summary small{font-size:12px;color:#667085;font-weight:500;line-height:1.5}.dm-special-detail summary em{font-style:normal;font-size:11px;font-weight:800;color:#5148e5;white-space:nowrap}.dm-special-detail summary em:after{content:' +';font-size:16px}.dm-special-detail[open] summary em:after{content:' −'}.dm-special-body{padding:2px 22px 23px;border-top:1px solid #eef0f5}.dm-special-body h4{font-size:13px;color:#5148e5;margin:19px 0 6px}.dm-special-body p{font-size:13px;color:#475467;line-height:1.75}.dm-special-body ul{margin:6px 0 12px;padding-left:20px;color:#475467;font-size:13px;line-height:1.85}.dm-special-detail:target{border-color:#716aff;box-shadow:0 0 0 3px #716aff18}@media(max-width:560px){.dm-special-detail summary{padding:16px;align-items:flex-start}.dm-special-detail summary em{font-size:10px}.dm-special-body{padding:2px 16px 18px}.dm-special-body ul{font-size:12px}}
+
+/* Premium email marketing package */
+.dm-email-package{border:1px solid #dfe3f1;background:#fff;box-shadow:0 16px 48px #18234a0b}
+.dm-email-package[open]{border-color:#c8c5ff;box-shadow:0 22px 60px #29266a14}
+.dm-email-package>summary{padding:23px 26px;background:linear-gradient(110deg,#f8f8ff,#f1fbfa)}
+.dm-email-package>summary b{font-size:18px;letter-spacing:-.025em}
+.dm-email-package>summary small{font-size:12px}
+.dm-email-shell{padding:0 25px 27px}
+.dm-email-hero{display:grid;grid-template-columns:1.08fr .92fr;gap:30px;align-items:center;padding:30px;border-radius:20px;background:radial-gradient(circle at 90% 15%,#5750d94a,transparent 38%),linear-gradient(125deg,#10172e,#25265c);color:#fff;overflow:hidden}
+.dm-email-eyebrow,.dm-email-section-head>span{font-size:10px;font-weight:900;letter-spacing:.16em;color:#8ee7d6}
+.dm-email-hero h3{font-size:clamp(25px,3.2vw,37px);line-height:1.12;letter-spacing:-.045em;color:#fff;margin:13px 0}
+.dm-email-hero-copy>p{font-size:13px;line-height:1.8;color:#cbd3e8;max-width:520px;margin:0}
+.dm-email-pills{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0 20px}
+.dm-email-pills span{padding:7px 10px;border:1px solid #ffffff2c;border-radius:99px;color:#e4e8f6;font-size:10px}
+.dm-email-cta{display:inline-flex;gap:16px;align-items:center;padding:12px 16px;border-radius:9px;background:#fff;color:#171b32;text-decoration:none;font-size:12px;font-weight:800}
+.dm-email-visual{position:relative;min-height:220px;display:grid;place-items:center}
+.dm-email-window{width:min(100%,320px);padding:15px;border:1px solid #ffffff2b;border-radius:16px;background:#ffffff12;box-shadow:0 22px 45px #0003;backdrop-filter:blur(8px);text-align:center}
+.dm-email-window-top{display:flex;gap:5px;align-items:center;padding-bottom:12px;border-bottom:1px solid #ffffff22;text-align:left}
+.dm-email-window-top i{width:6px;height:6px;border-radius:50%;background:#9da8c7}
+.dm-email-window-top span{margin-left:auto;color:#cbd3e8;font-size:9px}
+.dm-email-envelope{width:54px;height:54px;display:grid;place-items:center;margin:17px auto 10px;border-radius:16px;background:linear-gradient(135deg,#9c96ff,#6be0c8);font-size:25px;color:#11172e}
+.dm-email-window>b{display:block;color:#fff;font-size:13px}
+.dm-email-window>small{display:block;color:#cbd3e8;font-size:9px;margin-top:6px}
+.dm-email-flow{display:flex;justify-content:center;align-items:center;gap:7px;margin-top:16px}
+.dm-email-flow span{padding:7px 9px;border-radius:7px;background:#ffffff18;color:#fff;font-size:9px}
+.dm-email-flow i{font-style:normal;color:#8ee7d6}
+.dm-email-float{position:absolute;right:-4px;bottom:3px;padding:10px 13px;border:1px solid #ffffff35;border-radius:10px;background:#33356c;color:#fff;font-size:10px;font-weight:800;box-shadow:0 10px 25px #0003}
+.dm-email-platforms{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:20px 3px;border-bottom:1px solid #eceef5}
+.dm-email-platforms>span{font-size:9px;letter-spacing:.12em;font-weight:900;color:#8991a4;max-width:150px}
+.dm-email-platforms>div{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.dm-email-platforms b{font-size:11px;color:#344054}.dm-email-platforms b small{font-size:9px;color:#7b8498;font-weight:500}
+.dm-email-section-head{text-align:center;max-width:650px;margin:34px auto 20px}
+.dm-email-section-head>span{color:#635bff}
+.dm-email-section-head h4{font-size:clamp(21px,2.5vw,27px);letter-spacing:-.035em;color:#171b32;margin:8px 0}
+.dm-email-section-head p{font-size:12px;line-height:1.7;color:#667085;margin:0}
+.dm-email-feature-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.dm-email-feature{padding:18px 16px;border:1px solid #e8eaf2;border-radius:13px;background:linear-gradient(160deg,#fff,#fafbff)}
+.dm-email-feature-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#efefff;color:#5a52e8;font-size:17px;font-weight:800}
+.dm-email-feature h5{font-size:13px;margin:13px 0 6px;color:#202642}
+.dm-email-feature p{font-size:11px;line-height:1.65;color:#667085;margin:0 0 9px}
+.dm-email-feature ul{padding-left:15px;margin:0;color:#475467;font-size:10px;line-height:1.75}
+.dm-email-pricing-head{margin-top:42px}
+.dm-email-pricing{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:stretch}
+.dm-email-tier{position:relative;padding:21px 19px;border:1px solid #e4e7f0;border-radius:15px;background:#fff;display:flex;flex-direction:column}
+.dm-email-tier-featured{border:1.5px solid #716aff;background:linear-gradient(180deg,#f8f7ff,#fff 40%);box-shadow:0 14px 35px #635bff15}
+.dm-email-tier-top{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:9px;font-weight:900;letter-spacing:.1em;color:#635bff}
+.dm-email-tier-mark{padding:5px 7px;border-radius:99px;background:#f0efff;color:#6259df;font-size:8px;letter-spacing:0;white-space:nowrap}
+.dm-email-tier h5{font-size:20px;margin:15px 0 2px;color:#171b32}
+.dm-email-price{font-size:clamp(25px,2.5vw,32px);font-weight:900;letter-spacing:-.055em;line-height:1.08;color:#171b32;margin:7px 0}
+.dm-email-price small{font-size:10px;font-weight:600;letter-spacing:0;color:#788196}
+.dm-email-tier-desc{min-height:38px;font-size:11px;line-height:1.6;color:#667085;margin:5px 0 13px}
+.dm-email-delivery{padding:11px 12px;border-radius:9px;background:#f5f6fb;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.dm-email-delivery b{font-size:9px;color:#667085}.dm-email-delivery strong{font-size:11px;color:#262b50}
+.dm-email-tier ul{padding-left:17px;margin:14px 0 18px;color:#475467;font-size:11px;line-height:1.85;flex:1}
+.dm-email-tier-link{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border:1px solid #dfe2ed;border-radius:8px;text-decoration:none;color:#33365d;font-size:10px;font-weight:800}
+.dm-email-tier-featured .dm-email-tier-link{background:#26265e;border-color:#26265e;color:#fff}
+.dm-email-insights{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:19px}
+.dm-email-insights>div{padding:16px;border-radius:12px;background:#f6f8fc}
+.dm-email-insight-icon{display:block;color:#635bff;font-size:18px;margin-bottom:7px}
+.dm-email-insights b{font-size:11px;color:#29304d}
+.dm-email-insights p{font-size:10px;line-height:1.65;color:#667085;margin:5px 0 0}
+.dm-email-footnote{margin:18px 0 0;padding:13px 15px;border-left:3px solid #8d88ff;border-radius:0 8px 8px 0;background:#f7f7ff;color:#667085;font-size:10px;line-height:1.75}
+@media(max-width:900px){.dm-email-feature-grid{grid-template-columns:repeat(2,1fr)}.dm-email-hero{grid-template-columns:1fr  .8fr;gap:15px}.dm-email-platforms{align-items:flex-start;flex-direction:column}.dm-email-pricing{gap:10px}.dm-email-tier{padding:17px 14px}}
+@media(max-width:650px){.dm-email-shell{padding:0 13px 18px}.dm-email-package>summary{padding:17px}.dm-email-hero{grid-template-columns:1fr;padding:22px}.dm-email-visual{min-height:195px}.dm-email-float{right:0}.dm-email-feature-grid,.dm-email-pricing,.dm-email-insights{grid-template-columns:1fr}.dm-email-tier-desc{min-height:0}.dm-email-platforms>div{gap:10px 15px}.dm-email-feature{padding:16px}.dm-email-pricing-head{margin-top:32px}}
+
 </style>
 </head>
 <body>
@@ -237,7 +302,39 @@
 
 <details class="dm-special-detail" id="pkg-seo"><summary><span><b>SEO &amp; Website Traffic Package</b><small>Project-based · 12 months · ₹50,000–₹5,00,000 as per client requirement</small></span><em>View full breakdown</em></summary><div class="dm-special-body"><h4>SEO strategy &amp; website audit</h4><ul><li>Complete website audit and health check</li><li>Competitor analysis and keyword research</li><li>SEO roadmap and ranking strategy</li><li>Technical SEO optimisation</li></ul><h4>On-page SEO</h4><ul><li>Meta titles, descriptions and URL optimisation</li><li>H1/H2/H3 tags and content structuring</li><li>Image alt text, compression and optimisation</li><li>Internal linking and mobile responsiveness improvement</li></ul><h4>Off-page SEO &amp; content marketing</h4><ul><li>Backlink-building strategy, guest blogging and outreach</li><li>Local SEO: Google My Business and citations</li><li>Social signals and authority building</li><li>2–6 SEO-optimised blog posts/month, evergreen and pillar content, infographics/video content and content distribution</li></ul><h4>Technical SEO, optional ads &amp; reporting</h4><ul><li>Website speed and Core Web Vitals optimisation</li><li>Schema markup and structured data implementation</li><li>SSL and security optimisation; broken-link and crawl-error fixes</li><li>Optional Google Search, Display and Discovery ads; social ads, retargeting and PPC optimisation</li><li>Google Analytics and Search Console setup, traffic and keyword ranking reports, heatmaps/user behaviour analysis, monthly SEO growth report and strategy adjustments</li></ul><h4>Yearly pricing plans</h4><ul><li><b>Basic — ₹50,000/year:</b> Website audit and SEO strategy, basic on-page optimisation, 2 SEO blogs/month, Google My Business optimisation and monthly traffic report.</li><li><b>Standard — ₹1,50,000/year:</b> Everything in Basic, advanced on-page/off-page SEO, 4 blogs/month, Local SEO and citations, backlink building, monthly analytics and keyword ranking report.</li><li><b>Premium — ₹3,00,000–₹5,00,000/year:</b> Everything in Standard, AI-powered keyword/content strategy, 6–10 blogs/month, video SEO and YouTube optimisation, paid traffic ads with ₹10,000+ monthly ad budget, advanced backlink/authority building and technical SEO/speed optimisation.</li></ul></div></details>
 
-<details class="dm-special-detail" id="pkg-email"><summary><span><b>Monthly Email Marketing Packages</b><small>Monthly subscription · ₹5,000–₹1,00,000+ budget range</small></span><em>View full breakdown</em></summary><div class="dm-special-body"><p><b>Platforms listed:</b> Mailchimp, Sendinblue, ConvertKit, Klaviyo and ActiveCampaign.</p><h4>Strategy &amp; campaign automation</h4><ul><li>Audience segmentation and targeting; email content strategy and personalisation</li><li>Competitor research, best practices, A/B testing and optimisation plan</li><li>Newsletter and promotional campaigns; drip funnels and sales automation</li><li>Welcome, follow-up and abandoned-cart emails; custom lead-nurturing flows</li></ul><h4>Design, list building &amp; deliverability</h4><ul><li>Professional responsive email templates, subject lines and copywriting</li><li>Banners, GIFs and infographics; mobile-responsive and dark-mode optimised emails</li><li>Lead magnets, opt-in forms, website pop-ups and landing-page integration</li><li>Social/ads list growth, CRM and email list segmentation</li><li>SPF, DKIM and DMARC authentication, spam-score reduction and email testing</li><li>Open/click-rate and send-time/frequency optimisation</li></ul><h4>Analytics &amp; monthly pricing plans</h4><ul><li>Open, click and unsubscribe reports; audience behaviour and engagement analysis; conversion tracking and revenue attribution; strategy refinement.</li><li><b>Basic — ₹5,000/month:</b> 2 email campaigns/month, basic list segmentation, pre-designed templates, open and click report.</li><li><b>Standard — ₹15,000/month:</b> Everything in Basic, 4–6 campaigns/month, custom email design and copywriting, automated drip campaigns, A/B testing and optimisation, monthly performance report.</li><li><b>Premium — ₹30,000–₹1,00,000+/month:</b> Everything in Standard, 8–15 campaigns/month, advanced automation and AI-based segmentation, personalised sequences, CRM integration and retargeting, dedicated campaign manager and advanced analytics.</li></ul></div></details>
+<details class="dm-special-detail dm-email-package" id="pkg-email">
+<summary><span><b>Monthly Email Marketing Packages</b><small>Lifecycle campaigns · Automation · Customer retention · Monthly plans from ₹5,000</small></span><em>View full breakdown</em></summary>
+<div class="dm-email-shell">
+  <div class="dm-email-hero">
+    <div class="dm-email-hero-copy">
+      <span class="dm-email-eyebrow">CSA EMAIL GROWTH SUITE</span>
+      <h3>Turn every inbox visit into a stronger customer relationship.</h3>
+      <p>Build meaningful customer journeys with thoughtful email campaigns, automated follow-ups, audience segmentation and performance-led optimisation.</p>
+      <div class="dm-email-pills"><span>Campaign strategy</span><span>Smart automation</span><span>Measurable insights</span></div>
+      <a class="dm-email-cta" href="#dm-enquiry">Discuss your email strategy <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="dm-email-visual" aria-label="Email campaign performance illustration">
+      <div class="dm-email-window"><div class="dm-email-window-top"><i></i><i></i><i></i><span>Campaign overview</span></div><div class="dm-email-envelope">✉</div><b>One message. A meaningful journey.</b><small>Plan · Personalise · Automate · Improve</small><div class="dm-email-flow"><span>Audience</span><i>→</i><span>Campaign</span><i>→</i><span>Insight</span></div></div>
+      <div class="dm-email-float">✦ Personalised journeys</div>
+    </div>
+  </div>
+  <div class="dm-email-platforms"><span>PLATFORMS LISTED IN THIS SERVICE</span><div><b>Mailchimp</b><b>Brevo <small>(formerly Sendinblue)</small></b><b>ConvertKit</b><b>Klaviyo</b><b>ActiveCampaign</b></div></div>
+  <div class="dm-email-section-head"><span>WHAT WE BUILD</span><h4>Email marketing, managed end to end.</h4><p>From the first subscriber touchpoint to ongoing optimisation, each part of the programme has a clear role.</p></div>
+  <div class="dm-email-feature-grid">
+    <article class="dm-email-feature"><span class="dm-email-feature-icon">◎</span><h5>Strategy &amp; segmentation</h5><p>Reach the right audience with relevant messages and a considered content plan.</p><ul><li>Audience segmentation and targeting</li><li>Email content strategy and personalisation</li><li>Competitor research and optimisation plan</li></ul></article>
+    <article class="dm-email-feature"><span class="dm-email-feature-icon">↗</span><h5>Campaigns &amp; automation</h5><p>Create consistent communication and timely follow-ups across the customer journey.</p><ul><li>Newsletter and promotional campaigns</li><li>Drip funnels and sales automation</li><li>Welcome, follow-up and abandoned-cart emails</li><li>Custom lead-nurturing flows and A/B testing</li></ul></article>
+    <article class="dm-email-feature"><span class="dm-email-feature-icon">✧</span><h5>Design &amp; list growth</h5><p>Deliver polished email experiences that are easy to read and act on.</p><ul><li>Responsive templates, subject lines and copywriting</li><li>Banners, GIFs and infographics</li><li>Mobile-responsive and dark-mode optimised emails</li><li>Lead magnets, opt-in forms, pop-ups and landing-page integration</li><li>Social/ads list growth and CRM segmentation</li></ul></article>
+    <article class="dm-email-feature"><span class="dm-email-feature-icon">⌁</span><h5>Deliverability &amp; optimisation</h5><p>Support reliable sending practices and improve campaign quality over time.</p><ul><li>SPF, DKIM and DMARC authentication</li><li>Spam-score reduction and email testing</li><li>Open/click-rate analysis</li><li>Send-time and frequency optimisation</li></ul></article>
+  </div>
+  <div class="dm-email-section-head dm-email-pricing-head"><span>CHOOSE YOUR LEVEL</span><h4>Transparent monthly plans.</h4><p>Start with essential campaign support or scale into advanced automation and deeper analytics.</p></div>
+  <div class="dm-email-pricing">
+    <article class="dm-email-tier"><div class="dm-email-tier-top"><span>01 · ESSENTIAL</span><span class="dm-email-tier-mark">For getting started</span></div><h5>Basic</h5><div class="dm-email-price">₹5,000 <small>/ month</small></div><p class="dm-email-tier-desc">A practical foundation for regular email communication.</p><div class="dm-email-delivery"><b>Included each month</b><strong>2 campaigns</strong></div><ul><li>Basic list segmentation</li><li>Pre-designed email templates</li><li>Campaign setup and sending</li><li>Open and click report</li></ul><a href="#dm-enquiry" class="dm-email-tier-link">Enquire about Basic <span>↗</span></a></article>
+    <article class="dm-email-tier dm-email-tier-featured"><div class="dm-email-tier-top"><span>02 · GROWTH</span><span class="dm-email-tier-mark">Most selected</span></div><h5>Standard</h5><div class="dm-email-price">₹15,000 <small>/ month</small></div><p class="dm-email-tier-desc">For brands ready to add custom design and automated journeys.</p><div class="dm-email-delivery"><b>Included each month</b><strong>4–6 campaigns</strong></div><ul><li>Everything in Basic</li><li>Custom email design and copywriting</li><li>Automated drip campaigns</li><li>A/B testing and optimisation</li><li>Monthly performance report</li></ul><a href="#dm-enquiry" class="dm-email-tier-link">Enquire about Standard <span>↗</span></a></article>
+    <article class="dm-email-tier"><div class="dm-email-tier-top"><span>03 · ADVANCED</span><span class="dm-email-tier-mark">Scale &amp; optimise</span></div><h5>Premium</h5><div class="dm-email-price">₹30,000–<br>₹1,00,000+ <small>/ month</small></div><p class="dm-email-tier-desc">For sophisticated lifecycle marketing and data-led growth.</p><div class="dm-email-delivery"><b>Included each month</b><strong>8–15 campaigns</strong></div><ul><li>Everything in Standard</li><li>Advanced automation and AI-based segmentation</li><li>Personalised email sequences</li><li>CRM integration and retargeting</li><li>Dedicated campaign manager</li><li>Advanced analytics</li></ul><a href="#dm-enquiry" class="dm-email-tier-link">Enquire about Premium <span>↗</span></a></article>
+  </div>
+  <div class="dm-email-insights"><div><span class="dm-email-insight-icon">◷</span><b>Campaign performance</b><p>Open, click and unsubscribe reports with audience behaviour and engagement analysis.</p></div><div><span class="dm-email-insight-icon">⌖</span><b>Business impact</b><p>Conversion tracking, revenue attribution and ongoing strategy refinement.</p></div><div><span class="dm-email-insight-icon">↻</span><b>Continuous improvement</b><p>Use campaign learnings to refine messaging, timing, frequency and future journeys.</p></div></div>
+  <p class="dm-email-footnote">Final scope, campaign volume, subscriber/list size, platform subscription, integrations and any third-party costs will be confirmed in the written quotation. Email platform subscription charges are separate unless specifically included in the proposal. Campaign performance depends on list quality, consent, audience behaviour, offer and deliverability; specific open rates, leads or sales are not guaranteed.</p>
+</div></details>
 
 <details class="dm-special-detail" id="pkg-enterprise"><summary><span><b>Enterprise Package</b><small>₹1,00,000+/month · For large businesses seeking complete digital dominance</small></span><em>View full breakdown</em></summary><div class="dm-special-body"><h4>Services included</h4><ul><li>Full SEO strategy: on-page, technical, local and global SEO</li><li>Social media management across 5+ platforms, 20+ posts/month</li><li>Full video production and editing</li><li>Google and Facebook Ads; ₹50,000 ad spend extra</li><li>Lead-generation funnels with CRM integration and nurturing</li><li>Email and WhatsApp marketing with AI automation and retargeting</li><li>Monthly strategy meeting and dedicated account manager</li></ul><h4>Customisation options</h4><ul><li>Add PR and media outreach: +₹20,000</li><li>Add YouTube ad campaigns: +₹25,000</li></ul></div></details>
 </div>
@@ -351,5 +448,6 @@ update();
 <script src="assets/js/csa-engagement.js"></script>
 <script src="/assets/js/role-menu.js?v=20261121"></script>
 <script src="assets/js/csa-enquiry.js"></script>
+<script>(function(){function openEmailPackage(){if(location.hash==='#pkg-email'){var el=document.getElementById('pkg-email');if(el){el.open=true;setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'start'});},80);}}}window.addEventListener('hashchange',openEmailPackage);if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',openEmailPackage);}else{openEmailPackage();}})();</script>
 </body>
 </html>
