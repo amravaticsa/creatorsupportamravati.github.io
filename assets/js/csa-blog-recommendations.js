@@ -135,7 +135,10 @@
           description: card.querySelector('p')?.textContent.trim() || '',
           image: image?.getAttribute('src') || ''
         } : null;
-      }).filter(Boolean).filter(item => item.href.replace(/^\//, '') !== currentPath);
+      }).filter(Boolean);
+      const currentIndex = allItems.findIndex(item => item.href.replace(/^\\//, '') === currentPath);
+      const nextItem = currentIndex >= 0 ? allItems[(currentIndex + 1) % allItems.length] : allItems[0];
+      const items = allItems.filter(item => item.href.replace(/^\\//, '') !== currentPath);
 
       const score = item => {
         const words = (item.title + ' ' + item.description).toLowerCase().match(/[a-z]{3,}/g) || [];
