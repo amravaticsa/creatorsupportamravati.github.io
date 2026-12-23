@@ -1,6 +1,12 @@
 /* CSA Premium Article Enhancements — accessible, URL-preserving, bilingual-friendly */
 (function(){
   'use strict';
+  if (location.pathname.indexOf('/blog/') === 0 && !document.querySelector('script[data-csa-recommendations]')) {
+    var recommendations=document.createElement('script');
+    recommendations.src='/assets/js/csa-blog-recommendations.js?v=20261223-1';
+    recommendations.dataset.csaRecommendations='1';
+    document.head.appendChild(recommendations);
+  }
   var article=document.querySelector('main article.article, article.article, .article');
   if(!article)return;
   var bar=document.createElement('div');bar.className='csa-article-progress';bar.setAttribute('aria-hidden','true');document.body.prepend(bar);
