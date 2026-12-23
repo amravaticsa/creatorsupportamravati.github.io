@@ -35,6 +35,7 @@ button{background:var(--teal);border:0;border-radius:9px;color:white;font-weight
 <div class="card"><div class="metric-label">Last 30 Days Visitors</div><div class="metric" id="monthly">—</div></div>
 </section>
 <section class="panel"><h2>Blog-wise Engagement Report</h2><div class="table-wrap"><table><thead><tr><th>Blog / Page</th><th>Views</th><th>Likes</th><th>Shares</th><th>Comments</th></tr></thead><tbody id="blogRows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div></section>
+<section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Custom Digital Marketing Package Enquiries</h2><button id="refreshCustomLeads" type="button">Refresh enquiries</button></div><p id="customLeadStatus" class="note" role="status">Loading saved package enquiries…</p><div class="table-wrap"><table style="min-width:900px"><thead><tr><th>Date</th><th>Customer</th><th>Business / Location</th><th>Requirements</th><th>Estimate</th><th>Status</th></tr></thead><tbody id="customLeadRows"><tr><td colspan="6">Loading…</td></tr></tbody></table></div></section>
 <p class="note">नोट: Visitor counts session/browser आधारित हैं। पुराने tracking शुरू होने से पहले का data उपलब्ध नहीं होगा। Shares browser session में एक बार गिने जाते हैं; यह verified unique shares नहीं है।</p>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -51,9 +52,27 @@ const dateKey=d=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"
 const dayKeys=days=>{const a=[];for(let i=days-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);a.push(dateKey(d));}return a;};
 let db,fs,auth;
 function showLogin(message){$("login").hidden=false;$("dashboard").hidden=true;if(message)$("loginMessage").textContent=message;}
-function showDashboard(){ $("login").hidden=true;$("dashboard").hidden=false;loadReport(); }
+function showDashboard(){ $("login").hidden=true;$("dashboard").hidden=false;loadReport();loadCustomPackageEnquiries(); }
 function pageLabel(key){return key==="home"?"Home":"/"+key.replace(/_/g,"/");}
 function safeCell(row,value){const td=document.createElement("td");td.textContent=value;row.appendChild(td);}
+async function loadCustomPackageEnquiries(){
+ const body=$("customLeadRows"),status=$("customLeadStatus");if(!body||!fs)return;
+ status.textContent="Saved enquiries load हो रही हैं…";body.replaceChildren();
+ try{
+  const snap=await fs.collection("csaCustomPackageEnquiries").orderBy("createdAt","desc").limit(100).get();
+  if(snap.empty){const tr=document.createElement("tr");safeCell(tr,"अभी कोई custom package enquiry नहीं है।");body.appendChild(tr);status.textContent="0 saved enquiries";return;}
+  snap.forEach(doc=>{
+   const d=doc.data()||{},tr=document.createElement("tr");
+   safeCell(tr,d.createdAt&&d.createdAt.toDate?d.createdAt.toDate().toLocaleString("en-IN"):"—");
+   const td=document.createElement("td");td.textContent=(d.name||"—")+" · "+(d.phone||"—");const wa=document.createElement("a");wa.href="https://wa.me/"+String(d.phone||"").replace(/\\D/g,"");wa.target="_blank";wa.rel="noopener";wa.textContent="WhatsApp";wa.style.display="block";td.appendChild(wa);tr.appendChild(td);
+   safeCell(tr,(d.business||"Not provided")+" / "+(d.location||"Not provided"));
+   const req=document.createElement("td");req.textContent=(Array.isArray(d.selectedServices)?d.selectedServices.join("; "):"—")+" · Goal: "+(d.goal||"—")+" · Ad budget: "+(d.adBudget||"—")+(d.notes?" · Notes: "+d.notes:"");tr.appendChild(req);
+   safeCell(tr,"Monthly "+fmt(d.estimatedMonthly)+" · One-time "+fmt(d.estimatedOneTime));
+   const st=document.createElement("td"),select=document.createElement("select");["new","contacted","quoted","won","lost"].forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v.charAt(0).toUpperCase()+v.slice(1);select.appendChild(o)});select.value=d.status||"new";select.addEventListener("change",async()=>{select.disabled=true;try{await fs.collection("csaCustomPackageEnquiries").doc(doc.id).update({status:select.value,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});status.textContent="Status updated.";}catch(e){console.error(e);status.textContent="Status update failed. Check Firestore rules.";select.value=d.status||"new";}finally{select.disabled=false;}});st.appendChild(select);tr.appendChild(st);body.appendChild(tr);
+  });
+  status.textContent=snap.size+" latest saved enquiry/enquiries";
+ }catch(err){console.error("Custom package enquiries:",err);status.textContent="Enquiries load नहीं हुईं। Firebase Firestore rules publish करें और admin login verify करें.";const tr=document.createElement("tr");safeCell(tr,"Access unavailable — check Firestore rules.");body.appendChild(tr);}
+}
 async function loadReport(){
  $("status").textContent="Data update हो रहा है…";
  try{
@@ -80,7 +99,7 @@ async function loadReport(){
  }catch(err){console.error("CSA dashboard:",err);$("status").textContent="Data load नहीं हुआ। Firebase Rules / connection जाँचें।";}
 }
 async function login(){try{const result=await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());if((result.user.email||"").toLowerCase()!==ADMIN_EMAIL){await auth.signOut();showLogin("यह Google account CSA Admin के लिए अधिकृत नहीं है।");}}catch(e){showLogin("Login नहीं हो पाया: "+e.message);}}
-$("loginButton").addEventListener("click",login);$("refresh").addEventListener("click",loadReport);$("logout").addEventListener("click",()=>auth.signOut());
+$("loginButton").addEventListener("click",login);$("refresh").addEventListener("click",loadReport);$("refreshCustomLeads").addEventListener("click",loadCustomPackageEnquiries);$("logout").addEventListener("click",()=>auth.signOut());
 try{if(!window.CSA_FIREBASE_CONFIG)throw new Error("Firebase config missing");if(!firebase.apps.length)firebase.initializeApp(window.CSA_FIREBASE_CONFIG);auth=firebase.auth();db=firebase.database();fs=firebase.firestore();auth.onAuthStateChanged(user=>{if(user&&(user.email||"").toLowerCase()===ADMIN_EMAIL)showDashboard();else if(user){auth.signOut();showLogin("यह account अधिकृत नहीं है।");}else showLogin();});}catch(e){console.error(e);showLogin("Firebase setup उपलब्ध नहीं है।");}
 })();
 </script>
