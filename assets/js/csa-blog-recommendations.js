@@ -1,7 +1,7 @@
 /* CSA blog recommendations: related articles below the story, suggested articles in the right rail. */
 (() => {
-  const main = document.querySelector('main.container.section');
-  const article = main && main.querySelector(':scope > article.article');
+  const main = document.querySelector('main.container.section, main');
+  const article = main && main.querySelector(':scope > article.article, article.article, article.article-pro, .article');
   const blogGrid = document.querySelector('.blog-grid');
   if (!main && !blogGrid) return;
   if (!article && blogGrid) {
@@ -125,7 +125,7 @@
     .then(response => response.ok ? response.text() : Promise.reject())
     .then(html => {
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      const items = [...doc.querySelectorAll('.blog-grid .blog-card')].map(card => {
+      const allItems = [...doc.querySelectorAll('.blog-grid .blog-card')].map(card => {
         const link = card.querySelector('a[href]');
         const heading = card.querySelector('h3');
         const image = card.querySelector('img');
@@ -147,6 +147,14 @@
       const suggested = ranked.slice(3, 8).length ? ranked.slice(3, 8) : ranked.slice(0, 5);
       relatedSection.querySelector('.csa-related-grid').replaceChildren(...related.map(item => makeCard(item, false)));
       suggestedList.replaceChildren(...suggested.map(item => makeCard(item, true)));
+      if (nextItem && nextItem.href.replace(/^\\//, '') !== currentPath && !main.querySelector('.csa-next-blog')) {
+        const nextSection = document.createElement('section');
+        nextSection.className = 'csa-next-blog';
+        nextSection.setAttribute('aria-labelledby', 'csa-next-blog-heading');
+        nextSection.innerHTML = '<div class="csa-related-heading"><span>CONTINUE READING</span><h2 id="csa-next-blog-heading">Next Blog</h2><p>Continue to the next article in the CSA blog collection.</p></div><div class="csa-next-blog-card"></div>';
+        nextSection.querySelector('.csa-next-blog-card').append(makeCard(nextItem, false));
+        main.insertBefore(nextSection, relatedSection);
+      }
     })
     .catch(() => {
       sidebar.hidden = true;
