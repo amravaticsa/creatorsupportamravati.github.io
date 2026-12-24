@@ -14,7 +14,7 @@
       frame.append(img);
       const logo = document.createElement('img');
       logo.className = 'csa-thumb-logo';
-      logo.src = '/assets/images/logo.png';
+      logo.src = '/assets/images/logo.svg';
       logo.alt = 'Creator Support Amravati';
       logo.loading = 'lazy';
       frame.append(logo);
@@ -27,7 +27,7 @@
     if(!cards.length)return;
     const section=document.createElement('section'); section.className='csa-blog-discovery';
     section.innerHTML='<div class="csa-discovery-section"><div class="csa-related-heading"><span>EXPLORE MORE</span><h2>Suggested Blogs</h2><p>Hand-picked guides to help you create, publish and grow.</p></div><div class="csa-discovery-grid csa-suggested-grid"></div></div><div class="csa-discovery-section"><div class="csa-related-heading"><span>KEEP LEARNING</span><h2>Related Blogs</h2><p>More useful reads from the CSA knowledge hub.</p></div><div class="csa-discovery-grid csa-related-grid"></div></div>';
-    const make=(item)=>{const a=document.createElement('a');a.className='csa-discovery-card';a.href=item.href;if(item.image){const frame=document.createElement('span');frame.className='csa-thumb-frame';const im=document.createElement('img');im.src=new URL(item.image,location.origin+'/').href;im.alt='';im.loading='lazy';frame.append(im);const logo=document.createElement('img');logo.className='csa-thumb-logo';logo.src='/assets/images/logo.png';logo.alt='Creator Support Amravati';logo.loading='lazy';frame.append(logo);a.append(frame)}const copy=document.createElement('span');copy.className='csa-recommendation-copy';const cat=document.createElement('small');cat.textContent=item.category;const title=document.createElement('strong');title.textContent=item.title;copy.append(cat,title);a.append(copy);return a};
+    const make=(item)=>{const a=document.createElement('a');a.className='csa-discovery-card';a.href=item.href;if(item.image){const frame=document.createElement('span');frame.className='csa-thumb-frame';const im=document.createElement('img');im.src=new URL(item.image,location.origin+'/').href;im.alt='';im.loading='lazy';frame.append(im);const logo=document.createElement('img');logo.className='csa-thumb-logo';logo.src='/assets/images/logo.svg';logo.alt='Creator Support Amravati';logo.loading='lazy';frame.append(logo);a.append(frame)}const copy=document.createElement('span');copy.className='csa-recommendation-copy';const cat=document.createElement('small');cat.textContent=item.category;const title=document.createElement('strong');title.textContent=item.title;copy.append(cat,title);a.append(copy);return a};
     section.querySelector('.csa-suggested-grid').replaceChildren(...cards.slice(0,5).map(make));
     section.querySelector('.csa-related-grid').replaceChildren(...cards.slice(5,8).map(make));
     blogGrid.parentNode.insertBefore(section,blogGrid.nextSibling); return;
@@ -95,7 +95,7 @@
       frame.append(img);
       const logo = document.createElement('img');
       logo.className = 'csa-thumb-logo';
-      logo.src = '/assets/images/logo.png';
+      logo.src = '/assets/images/logo.svg';
       logo.alt = 'Creator Support Amravati';
       logo.loading = 'lazy';
       frame.append(logo);
