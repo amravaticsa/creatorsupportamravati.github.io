@@ -122,6 +122,53 @@
 @media(max-width:900px){.dm-email-feature-grid{grid-template-columns:repeat(2,1fr)}.dm-email-hero{grid-template-columns:1fr  .8fr;gap:15px}.dm-email-platforms{align-items:flex-start;flex-direction:column}.dm-email-pricing{gap:10px}.dm-email-tier{padding:17px 14px}}
 @media(max-width:650px){.dm-email-shell{padding:0 13px 18px}.dm-email-package>summary{padding:17px}.dm-email-hero{grid-template-columns:1fr;padding:22px}.dm-email-visual{min-height:195px}.dm-email-float{right:0}.dm-email-feature-grid,.dm-email-pricing,.dm-email-insights{grid-template-columns:1fr}.dm-email-tier-desc{min-height:0}.dm-email-platforms>div{gap:10px 15px}.dm-email-feature{padding:16px}.dm-email-pricing-head{margin-top:32px}}
 
+
+/* Premium pricing refinement — December 2026 */
+#dm-pricing{scroll-margin-top:22px;background:radial-gradient(ellipse at 8% 8%,rgba(99,91,255,.055),transparent 34%),linear-gradient(180deg,#fff 0%,#fafbff 100%)}
+#dm-pricing .dm-heading{max-width:820px;margin-bottom:22px}
+#dm-pricing .dm-heading .dm-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e0ff;border-radius:99px;background:#f7f6ff;color:#5148e5}
+#dm-pricing .dm-heading h2{font-size:clamp(30px,4vw,46px);letter-spacing:-.05em}
+#dm-pricing .dm-pricing-intro{max-width:790px;margin:0 auto 32px;padding:14px 18px;border:1px solid #e8eaf4;border-radius:12px;background:#fff;color:#596579}
+#dm-pricing .dm-pricing-overview{align-items:stretch;gap:20px}
+#dm-pricing .dm-overview-card{position:relative;display:flex;flex-direction:column;min-height:285px;padding:28px;border-radius:19px;border-color:#e3e7f0;box-shadow:0 12px 34px rgba(20,32,70,.055)}
+#dm-pricing .dm-overview-card:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:19px 19px 0 0;background:linear-gradient(90deg,#7770ff,#4fd6bf);opacity:.7}
+#dm-pricing .dm-overview-card h3{font-size:23px;letter-spacing:-.035em;margin:14px 0 2px}
+#dm-pricing .dm-overview-card .dm-price-value{font-size:clamp(31px,3vw,39px);margin:14px 0 5px}
+#dm-pricing .dm-overview-card .dm-price-sub{font-size:13px;line-height:1.75;min-height:48px}
+#dm-pricing .dm-overview-card .dm-btn{margin-top:auto;min-height:46px;border-radius:10px;background:#f1f1ff;color:#302b78}
+#dm-pricing .dm-overview-card:hover .dm-btn{background:#171b32;color:#fff}
+#dm-pricing .dm-overview-card.featured{border:2px solid #716aff;box-shadow:0 20px 52px rgba(99,91,255,.14);transform:translateY(-7px)}
+#dm-pricing .dm-overview-card.featured:before{height:5px;opacity:1}
+#dm-pricing .dm-overview-card.featured .dm-btn{background:#171b32;color:#fff}
+#dm-pricing .dm-price-feature{padding:6px 10px}
+#dm-pricing .dm-details-intro{margin:64px auto 26px;padding-top:10px}
+#dm-pricing .dm-details-intro h3{font-size:clamp(25px,3vw,34px);letter-spacing:-.04em}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price{padding:28px;border-radius:17px;box-shadow:0 10px 32px rgba(20,32,70,.045)}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price.featured{transform:none;border:2px solid #716aff;box-shadow:0 16px 42px rgba(99,91,255,.10)}
+#dm-pricing .dm-price-list-title{margin-top:22px;padding-top:12px;border-top:1px solid #eef0f5;letter-spacing:.055em}
+#dm-pricing .dm-price ul{font-size:13px;line-height:1.85;color:#475467}
+#dm-pricing .dm-price li{padding-left:2px;margin:3px 0}
+#dm-pricing .dm-price .dm-btn{min-height:46px;border-radius:10px}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price:last-child{grid-column:1/-1;max-width:760px;width:100%;justify-self:center}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price:last-child ul{columns:2;column-gap:34px}
+#dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price:last-child li{break-inside:avoid}
+#dm-pricing .dm-note{border:1px solid #e1e2ff;background:#f7f7ff}
+#dm-pricing .dm-addons .dm-addon{box-shadow:0 5px 18px rgba(20,32,70,.035)}
+#dm-pricing .dm-pricing-overview a:focus-visible,#dm-pricing a.dm-btn:focus-visible{outline:3px solid #635bff;outline-offset:4px}
+@media(max-width:850px){
+ #dm-pricing .dm-pricing:not(.dm-pricing-overview){grid-template-columns:1fr}
+ #dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price:last-child{grid-column:auto;max-width:none}
+ #dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price:last-child ul{columns:1}
+ #dm-pricing .dm-overview-card.featured{transform:none}
+}
+@media(max-width:560px){
+ #dm-pricing .dm-overview-card{min-height:0;padding:23px}
+ #dm-pricing .dm-pricing-intro{font-size:12px;text-align:left}
+ #dm-pricing .dm-pricing:not(.dm-pricing-overview)>.dm-price{padding:22px}
+ #dm-pricing .dm-details-intro{margin-top:44px}
+}
+
 </style>
 </head>
 <body>
