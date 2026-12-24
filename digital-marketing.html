@@ -169,6 +169,42 @@
  #dm-pricing .dm-details-intro{margin-top:44px}
 }
 
+/* Premium package breakdown accordions */
+#dm-pricing .dm-details-intro{max-width:800px;margin:66px auto 26px;text-align:center}
+#dm-pricing .dm-details-intro h3{font-size:clamp(26px,3.2vw,36px);letter-spacing:-.045em}
+.dm-package-accordions{max-width:1020px;margin:0 auto;display:grid;gap:14px}
+.dm-package-accordion{border:1px solid #e2e7ef;border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 8px 26px rgba(19,31,60,.045);scroll-margin-top:24px;transition:border-color .2s,box-shadow .2s}
+.dm-package-accordion[open]{border-color:#b9b6ff;box-shadow:0 18px 48px rgba(51,48,125,.09)}
+.dm-package-accordion.dm-package-featured{border-color:#b8b4ff}
+.dm-package-accordion>summary{display:grid;grid-template-columns:105px minmax(0,1fr) auto 150px;align-items:center;gap:20px;padding:23px 25px;cursor:pointer;list-style:none}
+.dm-package-accordion>summary::-webkit-details-marker{display:none}
+.dm-package-index{font-size:10px;font-weight:900;letter-spacing:.09em;color:#6259d9}
+.dm-package-summary-main{display:grid;gap:6px}
+.dm-package-summary-main strong{font-size:19px;letter-spacing:-.025em;color:#171b32}
+.dm-package-summary-main small{font-size:12px;line-height:1.6;color:#697386}
+.dm-package-summary-price{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.dm-package-summary-price b{font-size:25px;letter-spacing:-.04em;color:#171b32}
+.dm-package-summary-price small{font-size:11px;color:#778195}
+.dm-package-summary-action{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 12px;border-radius:9px;background:#f3f3ff;color:#5148c8;font-size:11px;font-weight:800;white-space:nowrap}
+.dm-package-summary-action i{font-style:normal;font-size:17px}
+.dm-package-accordion[open] .dm-package-summary-action{background:#171b32;color:#fff}
+.dm-package-accordion[open] .dm-package-summary-action i{transform:rotate(45deg)}
+.dm-package-body{padding:0 27px 27px;border-top:1px solid #edf0f5}
+.dm-package-body-head{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:23px 0 10px}
+.dm-package-body-head h4{font-size:22px;letter-spacing:-.035em;margin:7px 0 4px;color:#171b32}
+.dm-package-body-head p{font-size:12px;line-height:1.6;color:#697386;margin:0;max-width:650px}
+.dm-package-body-price{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.dm-package-body-price strong{font-size:25px;letter-spacing:-.04em;color:#171b32}
+.dm-package-body-price small{font-size:11px;color:#778195}
+.dm-package-body .dm-price-list-title{display:flex;align-items:center;gap:10px;margin:21px 0 8px;padding:0;border:0;font-size:10px;letter-spacing:.1em;color:#5148c8}
+.dm-package-body .dm-price-list-title:after{content:"";height:1px;flex:1;background:#edf0f5}
+.dm-package-body ul{margin:0;padding-left:19px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;color:#475467;font-size:12px;line-height:1.8}
+.dm-package-body li{padding:2px 0;break-inside:avoid}
+.dm-package-body .dm-btn{margin-top:22px;min-width:190px}
+.dm-pricing-terms{max-width:1020px;margin:18px auto 0;padding:15px 18px;border:1px solid #e8eaf3;border-radius:12px;background:#f8f9fc;color:#647084;font-size:11px;line-height:1.75}
+.dm-pricing-terms strong{color:#344054}
+@media(max-width:850px){.dm-package-accordion>summary{grid-template-columns:75px minmax(0,1fr) auto;gap:12px;padding:20px}.dm-package-summary-action{grid-column:2/-1;justify-self:start;min-width:150px}.dm-package-body ul{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){#dm-pricing .dm-details-intro{margin-top:45px}.dm-package-accordion>summary{grid-template-columns:1fr auto;gap:9px;padding:18px}.dm-package-index{grid-column:1/-1}.dm-package-summary-main{grid-column:1/-1}.dm-package-summary-price{grid-column:1;grid-row:3}.dm-package-summary-action{grid-column:2;grid-row:3;min-width:0}.dm-package-summary-main strong{font-size:18px}.dm-package-body{padding:0 18px 20px}.dm-package-body-head{align-items:flex-start;flex-direction:column;gap:8px}.dm-package-body ul{grid-template-columns:1fr}.dm-package-body .dm-btn{width:100%}}
 </style>
 </head>
 <body>
@@ -212,11 +248,7 @@
 <a class="dm-price featured dm-overview-card" href="#dm-package-growth"><span class="dm-tag">02 · Growth</span><span class="dm-price-feature">Most popular</span><h3>Business Growth</h3><div class="dm-price-value">₹14,999 <small>/ month</small></div><p class="dm-price-sub">Social content, Reel edits and managed Meta campaigns for growing businesses.</p><span class="dm-btn dm-btn-dark">View Full Package Breakdown ↓</span></a>
 <a class="dm-price dm-overview-card" href="#dm-package-pro"><span class="dm-tag">03 · Scale</span><h3>Digital Growth Pro</h3><div class="dm-price-value">₹24,999 <small>/ month</small></div><p class="dm-price-sub">Integrated social media, paid campaigns and ongoing SEO support.</p><span class="dm-btn dm-btn-dark">View Full Package Breakdown ↓</span></a>
 </div>
-<div class="dm-details-intro" id="dm-pricing-details"><span class="dm-eyebrow">Complete package breakdown</span><h3>Everything included in each plan</h3><p>Open the package below to review deliverables, platform limits, reporting, exclusions and service terms.</p></div>
-<div class="dm-pricing">
-<div class="dm-price" id="dm-package-local">
-<span class="dm-tag">01 · Starter</span><h3>Local Presence</h3><div class="dm-price-value">₹7,999 <small>/ month</small></div>
-<p class="dm-price-sub">For local shops, clinics, professionals and small businesses starting a consistent digital presence.</p>
+<div class="dm-details-intro" id="dm-pricing-details"><span class="dm-eyebrow">Choose with clarity</span><h3>Compare the inclusions, then open your plan</h3><p>Each plan below expands into its complete monthly scope, platform limits, reporting and exclusions.</p></div><div class="dm-package-accordions"><details class="dm-package-accordion" id="dm-package-local"><summary><span class="dm-package-index">01 · STARTER</span><span class="dm-package-summary-main"><strong>Local Presence</strong><small>For local shops, clinics, professionals and small businesses starting a consistent digital presence.</small></span><span class="dm-package-summary-price"><b>₹7,999</b><small>/ month</small></span><span class="dm-package-summary-action">Entry plan <i aria-hidden="true">＋</i></span></summary><div class="dm-package-body"><div class="dm-package-body-head"><div><span class="dm-eyebrow">Monthly service plan</span><h4>Local Presence</h4><p>For local shops, clinics, professionals and small businesses starting a consistent digital presence.</p></div><div class="dm-package-body-price"><strong>₹7,999</strong><small>/ month</small></div></div>
 <p class="dm-price-list-title">CONTENT &amp; CREATIVE</p>
 <ul>
 <li>8 social media creatives per month (up to 6 static designs + 2 carousel creatives, up to 5 slides each)</li>
@@ -239,11 +271,7 @@
 </ul>
 <p class="dm-price-list-title">NOT INCLUDED</p>
 <ul><li>Paid advertising campaign management, ad spend, video shoots, Reel editing, influencer fees and website development</li></ul>
-<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Get Started →</a>
-</div>
-<div class="dm-price featured" id="dm-package-growth">
-<span class="dm-tag">02 · Growth</span><span class="dm-price-feature">Most popular</span><h3>Business Growth</h3><div class="dm-price-value">₹14,999 <small>/ month</small></div>
-<p class="dm-price-sub">For growing businesses that need regular social content, short videos and managed Meta campaigns.</p>
+<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Get Started →</a></div></details><details class="dm-package-accordion dm-package-featured" id="dm-package-growth"><summary><span class="dm-package-index">02 · GROWTH</span><span class="dm-package-summary-main"><strong>Business Growth</strong><small>For growing businesses that need regular social content, short videos and managed Meta campaigns.</small></span><span class="dm-package-summary-price"><b>₹14,999</b><small>/ month</small></span><span class="dm-package-summary-action">Most popular <i aria-hidden="true">＋</i></span></summary><div class="dm-package-body"><div class="dm-package-body-head"><div><span class="dm-eyebrow">Monthly service plan</span><h4>Business Growth</h4><p>For growing businesses that need regular social content, short videos and managed Meta campaigns.</p></div><div class="dm-package-body-price"><strong>₹14,999</strong><small>/ month</small></div></div>
 <p class="dm-price-list-title">CONTENT &amp; CREATIVE</p>
 <ul>
 <li>12 social media creatives per month (static, carousel or story designs)</li>
@@ -274,11 +302,7 @@
 </ul>
 <p class="dm-price-list-title">NOT INCLUDED</p>
 <ul><li>Meta advertising spend, professional shoots, raw footage capture, influencer fees, website development and Google Ads management</li></ul>
-<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Choose This Plan →</a>
-</div>
-<div class="dm-price" id="dm-package-pro">
-<span class="dm-tag">03 · Scale</span><h3>Digital Growth Pro</h3><div class="dm-price-value">₹24,999 <small>/ month</small></div>
-<p class="dm-price-sub">For established businesses coordinating social media, paid campaigns and ongoing SEO improvements.</p>
+<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Choose This Plan →</a></div></details><details class="dm-package-accordion" id="dm-package-pro"><summary><span class="dm-package-index">03 · SCALE</span><span class="dm-package-summary-main"><strong>Digital Growth Pro</strong><small>For established businesses coordinating social media, paid campaigns and ongoing SEO improvements.</small></span><span class="dm-package-summary-price"><b>₹24,999</b><small>/ month</small></span><span class="dm-package-summary-action">Advanced plan <i aria-hidden="true">＋</i></span></summary><div class="dm-package-body"><div class="dm-package-body-head"><div><span class="dm-eyebrow">Monthly service plan</span><h4>Digital Growth Pro</h4><p>For established businesses coordinating social media, paid campaigns and ongoing SEO improvements.</p></div><div class="dm-package-body-price"><strong>₹24,999</strong><small>/ month</small></div></div>
 <p class="dm-price-list-title">CONTENT &amp; CREATIVE</p>
 <ul>
 <li>16 social media creatives per month (static, carousel or story designs)</li>
@@ -311,12 +335,7 @@
 </ul>
 <p class="dm-price-list-title">NOT INCLUDED</p>
 <ul><li>Advertising spend, professional shoots, website rebuild/development, technical SEO projects, backlink purchases, influencer fees and third-party subscriptions</li></ul>
-<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Request a Quote →</a>
-</div>
-</div>
-
-
-<section class="dm-section dm-section-soft" id="dm-specialized-packages">
+<a class="dm-btn dm-btn-dark" href="#dm-enquiry" data-csa-enquiry>Request a Quote →</a></div></details></div><div class="dm-pricing-terms"><strong>Pricing clarity:</strong> Monthly fees cover only the services listed above. Advertising spend, applicable taxes, third-party subscriptions, travel and work outside the stated scope are extra unless a written proposal says otherwise. Final scope and start date are confirmed in the quotation.</div><section class="dm-section dm-section-soft" id="dm-specialized-packages">
 <div class="dm-wrap">
 <div class="dm-heading"><span class="dm-eyebrow">More ways to grow</span><h2>Specialized marketing packages</h2><p>Explore additional CSA service packages. Select a card to view the complete scope and pricing directly on this website.</p></div>
 <div class="dm-pricing dm-special-overview">
