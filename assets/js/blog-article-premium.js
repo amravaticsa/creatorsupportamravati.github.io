@@ -13,6 +13,10 @@
   function progress(){var d=document.documentElement;var max=d.scrollHeight-d.clientHeight;bar.style.width=(max>0?Math.min(100,Math.max(0,d.scrollTop/max*100)):0)+'%';}
   window.addEventListener('scroll',progress,{passive:true});progress();
   var main=document.querySelector('main');
+  if(article.hasAttribute('data-csa-static-enhancements')){
+    article.querySelectorAll('img:not([alt]),img[alt=""]').forEach(function(img){img.alt=(document.querySelector('h1')||{}).textContent||'Creator Support Amravati article image';});
+    return;
+  }
   if(main&&!document.querySelector('.csa-article-breadcrumb')){
     var crumb=document.createElement('nav');crumb.className='csa-article-breadcrumb';crumb.setAttribute('aria-label','Breadcrumb');
     crumb.innerHTML='<a href="../">Home</a> <span aria-hidden="true">›</span> <a href="../blog.html">Blog / ब्लॉग</a> <span aria-hidden="true">›</span> <span aria-current="page">Article</span>';
