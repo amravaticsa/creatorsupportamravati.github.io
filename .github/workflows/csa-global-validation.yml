@@ -128,7 +128,7 @@ jobs:
       - name: Test safe API migration routing and rollback gate
         run: node --test global-platform/tests/api-migration-routing.test.mjs
 
-      - name: Test isolated Global API client delivery and editor history route guards
+      - name: Test isolated Global API client delivery, editor history and upload lifecycle guards
         run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/portal-route-parity.test.mjs
 
       - name: Test isolated Global API legacy bridge
@@ -139,6 +139,19 @@ jobs:
 
       - name: Test isolated Global API canonical D1 binding guard
         run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/canonical-d1-binding-guard.test.mjs
+      - name: Test isolated Global API staff access guards
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/staff-access-guard.test.mjs
+      - name: Test isolated Global API private file download access
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/file-download-access.test.mjs
+      - name: Test isolated Global API multipart part locking
+        run: |
+          test -s global-platform/migrations/0041_multipart_part_locks.sql
+          node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/multipart-part-lock.test.mjs
+      - name: Execute multipart part-lock migration on disposable SQLite
+        run: python3 global-platform/scripts/test-multipart-part-lock-migration.py
+
+      - name: Test isolated Global API deployed header and path normalization guards
+        run: node --test global-platform/workers/source-snapshots/csa-global-api-isolated-staging/tests/deployed-worker-regression.test.mjs
 
       - name: Check Super Admin Worker JavaScript syntax
         run: node --input-type=module --check < global-platform/workers/source-snapshots/csa-superadmin-isolated-staging/worker.js
