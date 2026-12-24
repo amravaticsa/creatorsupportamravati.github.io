@@ -58,6 +58,6 @@ async function boot(){
  try{await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js");if(article){await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js");await loadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js")}if(!firebase.apps.length)firebase.initializeApp(cfg);rtdb=firebase.database();presence();if(article){auth=firebase.auth();db=firebase.firestore();render();auth.onAuthStateChanged(u=>{user=u;authUI()});watchArticle()}}
  catch(e){console.error("CSA engagement init:",e);liveText("Analytics temporarily unavailable");if(article){render();note("Engagement service अभी उपलब्ध नहीं है।")}}
 }
-function start(){ensurePill();if("requestIdleCallback"in window)requestIdleCallback(boot,{timeout:2500});else setTimeout(boot,700)}
+function start(){if(!article)return;ensurePill();if("requestIdleCallback"in window)requestIdleCallback(boot,{timeout:2500});else setTimeout(boot,700)}
 if(document.readyState==="complete")start();else window.addEventListener("load",start,{once:true});
 })();
