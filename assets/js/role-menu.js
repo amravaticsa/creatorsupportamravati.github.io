@@ -2,6 +2,7 @@
 // CSA Global is a separate portal: preserve its own lightweight sign-in shell.
 if(location.pathname.startsWith("/global-platform/"))return;
 async function loadSharedShell(){
+ if(document.body?.hasAttribute("data-csa-static-shell"))return;
  try{
   const [hr,fr]=await Promise.all([fetch("/components/header.html",{cache:"no-cache"}),fetch("/components/footer.html",{cache:"no-cache"})]);
   if(!hr.ok||!fr.ok)throw new Error("Shared shell unavailable");
