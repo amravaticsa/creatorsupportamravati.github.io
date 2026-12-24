@@ -560,6 +560,9 @@ test("Manual client refund settlement verifies persisted refund identity and exa
   assert.ok(block.includes("savedRefund.provider_refund_id!==providerRefundId"));
   assert.ok(block.includes("Number(totals?.total||0)>Number(current.payment_amount_minor)"));
   assert.ok(block.includes("payment?.status!==expectedPaymentStatus"));
+  assert.ok(block.includes("current.client_id!==current.payment_user_id||current.project_id!==current.payment_project_id"));
+  assert.ok(block.includes("current.currency||\"\").toUpperCase()!==String(current.payment_currency||\"\").toUpperCase()"));
+  assert.ok(block.includes("p.user_id=client_refund_requests.client_id AND p.project_id=client_refund_requests.project_id AND UPPER(p.currency)=UPPER(client_refund_requests.currency)"));
   assert.ok(block.includes("const verifyExistingSettlement=async()=>"));
   assert.ok(block.includes("return await verifyExistingSettlement()"));
   assert.ok(block.includes("Number(providerIdConflicts?.conflicts||0)===0"));
