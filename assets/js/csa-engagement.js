@@ -23,7 +23,7 @@ function render(){
  return box;
 }
 async function login(){try{await startAuth();if(!auth)return;await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){note(e.code==="auth/popup-blocked"?"Browser में popups allow करके फिर कोशिश करें।":"Login नहीं हो पाया: "+e.message)}}
-function authUI(){const b=el("csa-google-login"),chip=el("csa-user-chip");if(!b)return;b.textContent=user?"Logout":"↗ Google से Login";b.onclick=user?()=>auth.signOut():login;if(chip){chip.hidden=!user;chip.textContent=user?"✓ "+(user.displayName||user.email):""}if(el("csa-like"))el("csa-like").setAttribute("aria-label",user?"Like this article":"Login to like this article")}
+function authUI(){const b=el("csa-google-login"),chip=el("csa-user-chip");if(!b)return;b.textContent=user?"Logout":"↗ Google से Login";b.onclick=user?()=>auth.signOut():login;if(chip){chip.hidden=!user;chip.textContent=user?"✓ "+(user.displayName||user.email):""}if(el("csa-like"))el("csa-like").setAttribute("aria-label","Like")}
 const articleRef=()=>db.collection("csaArticles").doc(articleId);
 function watchArticle(){
  const likes=articleRef().collection("likes"),comments=articleRef().collection("comments");
