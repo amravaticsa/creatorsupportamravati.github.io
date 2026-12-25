@@ -82,3 +82,6 @@ pre,code{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 .dispute-card{margin:12px 0}
 .dispute-event{padding:8px 10px;border-left:2px solid var(--accent,#2563eb);white-space:pre-wrap}
 .dispute-decision{padding-top:12px;border-top:1px solid var(--border,#d8dee9)}
+
+/* CSA logo fallback for Global Portal pages. */
+img[src*="assets/images/logo."],img[alt*="Creator Support Amravati logo" i]{content:url("/assets/images/logo.webp")!important;object-fit:contain!important;}
