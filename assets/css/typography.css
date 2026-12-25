@@ -1,0 +1,29 @@
+/* CSA premium typography system — one family for every page and language. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap');
+
+:root{
+  --csa-font-family:"Inter","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --csa-font-body:400;
+  --csa-font-medium:500;
+  --csa-font-semibold:600;
+  --csa-font-bold:700;
+  --csa-font-extrabold:800;
+}
+html,body{
+  font-family:var(--csa-font-family)!important;
+  font-synthesis:none;
+  text-rendering:optimizeLegibility;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+body *:not(svg):not(path):not(i):not([class*="fa-"]):not(.fas):not(.far):not(.fab):not(.material-icons):not(.material-symbols-outlined){
+  font-family:var(--csa-font-family)!important;
+}
+body h1,body h2,body h3,body h4,body h5,body h6{
+  font-family:var(--csa-font-family)!important;
+  font-synthesis:none;
+  text-wrap:balance;
+}
+body p,body li,body label,body input,body textarea,body select,body button{
+  font-family:var(--csa-font-family)!important;
+}
