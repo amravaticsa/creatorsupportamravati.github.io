@@ -2,7 +2,7 @@
 <html lang="en-IN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="index,follow">
+<meta name="robots" content="noindex,follow">
 <title>Book a Service | Creator Support Amravati</title>
 <meta name="description" content="Book video production, podcast production, digital marketing, website development and creator services with Creator Support Amravati.">
 <link rel="canonical" href="https://creatorsupportamravati.in/booking.html">
@@ -19,7 +19,6 @@
 <meta name="twitter:title" content="Book a Service | Creator Support Amravati">
 <meta name="twitter:description" content="Book video production, podcast production, digital marketing, website development and creator services with Creator Support Amravati.">
 <meta name="twitter:image" content="https://creatorsupportamravati.in/assets/images/logo.png">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4869876655236532" crossorigin="anonymous"></script>
 </head>
 <body>
 <div class="topbar"><div class="container"><span>Creator Support Amravati · Creative production &amp; digital growth</span><span><a href="tel:+919225515679">Call: 92255 15679</a> &nbsp; · &nbsp; <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a></span></div></div>
@@ -47,5 +46,43 @@
 </main>
 <footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><img src="assets/images/logo.webp" alt="Creator Support Amravati" width="48" height="48"><span>Creator Support <span>Amravati</span></span></a><p>Creative production and digital growth solutions for businesses, creators and brands worldwide.</p><p>Vyanktesh Complex, Shop No. F-101, Mahendra Colony, Amravati, Maharashtra 444604, India</p></div><div><h3>Explore</h3><div class="footer-links"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Our Services</a><a href="portfolio.html">Portfolio</a><a href="blog.html">Blog &amp; Insights</a><a href="contact.html">Contact</a></div></div><div><h3>Policies</h3><div class="footer-links"><a href="privacy-policy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-policy.html">Refund Policy</a><a href="disclaimer.html">Disclaimer</a><a href="copyright-policy.html">Copyright Policy</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="tel:+919225515679">+91 92255 15679</a><a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a><span>Monday–Saturday · 10:00 AM–7:00 PM (IST)</span></div></div></div><div class="footer-bottom"><span>© 2026 Creator Support Amravati. All rights reserved.</span><span>Serving clients in India and worldwide.</span></div></div><nav class="footer-quick-links" aria-label="Important website links" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;padding:14px 12px;margin-top:16px;border-top:1px solid rgba(128,128,128,.25);font-size:14px;text-align:center"><a href="/about.html">About Us</a><span aria-hidden="true">|</span><a href="/contact.html">Contact Us</a><span aria-hidden="true">|</span><a href="/privacy-policy.html">Privacy Policy</a><span aria-hidden="true">|</span><a href="/terms.html">Terms &amp; Conditions</a><span aria-hidden="true">|</span><a href="/refund-policy.html">Refund Policy</a><span aria-hidden="true">|</span><a href="/disclaimer.html">Disclaimer</a><span aria-hidden="true">|</span><a href="/copyright-policy.html">Copyright Policy</a><span aria-hidden="true">|</span><a href="/editorial-policy.html">Editorial Policy</a></nav></footer>
 <script src="assets/js/firebase-config.js"></script><script src="assets/js/csa-engagement.js"></script><script src="/assets/js/role-menu.js?v=20261122-regional"></script>
-<script src="assets/js/csa-enquiry.js"></script>\n<script src="/assets/js/ga4-conversions.js?v=20261130"></script>
+<script src="assets/js/csa-enquiry.js"></script>
+<script>
+(function(){
+  var plans={
+    Starter:{price:'₹4,999/month',videos:'Up to 4 long-form uploads + 4 Shorts',summary:'Starter monthly YouTube Channel Management: ₹4,999/month. Includes up to 4 long-form uploads, 4 Shorts uploads, basic SEO, up to 4 thumbnails, playlist organisation, scheduling and a monthly basic performance summary.'},
+    Growth:{price:'₹8,999/month',videos:'Up to 8 long-form uploads + 8 Shorts',summary:'Growth monthly YouTube Channel Management: ₹8,999/month. Includes up to 8 long-form uploads, 8 Shorts uploads, topic and keyword research, up to 8 thumbnails, content calendar, playlist management, up to 2 community posts and monthly analytics review.'},
+    Premium:{price:'₹14,999/month',videos:'Up to 12 long-form uploads + 16 Shorts',summary:'Premium monthly YouTube Channel Management: ₹14,999/month. Includes up to 12 long-form uploads, 16 Shorts uploads, advanced topic and keyword planning, up to 12 thumbnails, content calendar, up to 4 community posts, detailed analytics and one monthly strategy review call.'}
+  };
+  var key=new URLSearchParams(location.search).get('plan');
+  if(!key||!plans[key])return;
+  var plan=plans[key];
+  var hero=document.querySelector('.page-hero .container');
+  if(hero){
+    var box=document.createElement('section');
+    box.className='note';
+    box.style.cssText='margin-top:22px;padding:18px 20px;border:1px solid #d9d2f5;border-radius:14px;background:#f5f2ff;color:#292044';
+    box.innerHTML='<strong style="display:block;font-size:17px;margin-bottom:5px">Selected package: '+key+' · '+plan.price+'</strong><span>'+plan.videos+'</span><p style="margin:9px 0 0;font-size:13px">This is a request for the selected monthly package. CSA will confirm availability, channel requirements and final scope before any payment.</p>';
+    hero.appendChild(box);
+  }
+  window.csaSelectedPlan={name:key,price:plan.price,summary:plan.summary};
+  document.addEventListener('DOMContentLoaded',function(){
+    var service=document.getElementById('csa-enquiry-service');
+    var details=document.getElementById('csa-enquiry-details');
+    if(service){
+      var option=Array.from(service.options).find(function(o){return o.value==='YouTube Channel Management';});
+      if(!option){option=document.createElement('option');option.value='YouTube Channel Management';option.textContent='YouTube Channel Management';service.appendChild(option);}
+      service.value='YouTube Channel Management';
+    }
+    if(details)details.value=plan.summary;
+  });
+  var apply=function(){
+    var service=document.getElementById('csa-enquiry-service');
+    var details=document.getElementById('csa-enquiry-details');
+    if(service){var option=Array.from(service.options).find(function(o){return o.value==='YouTube Channel Management';});if(!option){option=document.createElement('option');option.value='YouTube Channel Management';option.textContent='YouTube Channel Management';service.appendChild(option);}service.value='YouTube Channel Management';}
+    if(details&&!details.value)details.value=plan.summary;
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
+})();
+</script>\n<script src="/assets/js/ga4-conversions.js?v=20261130"></script>
 </body></html>
