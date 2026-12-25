@@ -59,5 +59,7 @@
 <script src="/assets/js/role-menu.js?v=20261121"></script>
 <script src="/assets/js/ga4-conversions.js?v=20261130"></script>
 
+<script>
 document.querySelectorAll(".sv-card-click").forEach(function(card){function openCard(e){if(e.target.closest("a,button"))return;window.location.href=card.getAttribute("data-card-href");}card.addEventListener("click",openCard);card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();window.location.href=card.getAttribute("data-card-href");}});});
+</script>
 </body></html>
