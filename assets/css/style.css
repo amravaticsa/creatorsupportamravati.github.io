@@ -846,3 +846,16 @@ table{max-width:100%}
 
 /* CSA logo fallback: use the verified optimized brand asset across legacy page templates. */
 img[src*="assets/images/logo."],img[alt*="Creator Support Amravati logo" i]{content:url("/assets/images/logo.webp")!important;object-fit:contain!important;}
+
+
+/* Site-wide footer visibility and consistent portfolio-style layout */
+.site-footer{display:block!important;position:relative!important;visibility:visible!important;opacity:1!important;z-index:1!important;width:100%;clear:both;background:#0b1429!important;color:#dce4f1!important;padding:42px 0 18px!important;margin-top:30px!important;isolation:isolate}
+.site-footer .container{display:block!important;width:min(1180px,92%)!important;margin-left:auto!important;margin-right:auto!important}
+.site-footer .footer-grid{display:grid!important;grid-template-columns:1.35fr 1fr 1fr 1fr!important;gap:26px!important}
+.site-footer .footer-bottom{display:flex!important;justify-content:space-between!important;gap:15px!important;flex-wrap:wrap!important;border-top:1px solid #ffffff20!important;margin-top:28px!important;padding-top:16px!important}
+.site-footer .footer-links{display:grid!important;gap:8px!important}
+.site-footer .brand{display:flex!important;align-items:center!important;gap:12px!important}
+.site-footer .brand img{width:48px!important;height:48px!important;object-fit:contain!important;background:#fff!important;border-radius:10px!important;padding:3px!important}
+.site-footer .footer-quick-links{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:8px 12px!important;padding:14px 12px!important;margin-top:16px!important;border-top:1px solid rgba(128,128,128,.25)!important;font-size:14px!important;text-align:center!important}
+@media(max-width:900px){.site-footer .footer-grid{grid-template-columns:1fr 1fr!important}}
+@media(max-width:680px){.site-footer{padding:32px 0 16px!important}.site-footer .footer-grid{grid-template-columns:1fr!important;gap:22px!important}.site-footer .footer-bottom{display:grid!important;gap:8px!important}.site-footer .brand img{width:42px!important;height:42px!important}}
