@@ -60,3 +60,7 @@
 .course-next{max-width:900px;margin:0 auto 55px;padding:0 4px}
 .course-next a{display:inline-flex;padding:13px 17px;border:1px solid #dce8e9;border-radius:10px;background:#f3faf8;color:#08786e;font-weight:800;text-decoration:none}
 @media(max-width:640px){.article-pro{margin:14px auto 28px!important;padding:19px!important;border-radius:16px}.article-pro h1{font-size:1.9rem!important}.article-pro .article-intro{font-size:1rem}.csa-blog-seo-kit{padding:17px}}
+
+/* Ensure the CSA brand mark remains visible in premium blog article footers. */
+.site-footer .footer-grid .brand{display:inline-flex!important;align-items:center!important;gap:12px!important;visibility:visible!important;opacity:1!important}
+.site-footer .footer-grid .brand img{display:block!important;visibility:visible!important;opacity:1!important;width:48px!important;height:48px!important;min-width:48px!important;flex:0 0 48px!important;object-fit:contain!important;background:#fff!important;border-radius:10px!important;padding:3px!important}
