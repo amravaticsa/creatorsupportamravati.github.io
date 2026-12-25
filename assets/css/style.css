@@ -843,3 +843,6 @@ table{max-width:100%}
   .site-header .main-nav a:last-child { border-bottom: 0; }
   .site-header .nav-cta { display: none; }
 }
+
+/* CSA logo fallback: use the verified optimized brand asset across legacy page templates. */
+img[src*="assets/images/logo."],img[alt*="Creator Support Amravati logo" i]{content:url("/assets/images/logo.webp")!important;object-fit:contain!important;}
