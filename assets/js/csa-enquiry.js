@@ -44,9 +44,16 @@
     if(typeof window.gtag==='function')window.gtag('event',eventName,payload);
     else{window.dataLayer=window.dataLayer||[];window.dataLayer.push({event:eventName,...payload})}
   };
-  const requestedService=new URLSearchParams(location.search).get('service')||'';
+  const requestedService=(new URLSearchParams(location.search).get('service')||'').trim().slice(0,100);
   const serviceSelect=document.getElementById('csa-enquiry-service');
-  const matchedService=[...serviceSelect.options].find(option=>option.textContent.trim().toLowerCase()===requestedService.trim().toLowerCase());
+  let matchedService=[...serviceSelect.options].find(option=>option.textContent.trim().toLowerCase()===requestedService.toLowerCase());
+  if(!matchedService&&requestedService){
+    const customOption=document.createElement('option');
+    customOption.value=requestedService;
+    customOption.textContent=requestedService;
+    serviceSelect.add(customOption);
+    matchedService=customOption;
+  }
   if(matchedService)serviceSelect.value=matchedService.value;
   const open=()=>{overlay.style.display='flex';document.body.classList.add('csa-modal-open');track('enquiry_form_open',{form_name:'project_enquiry'});setTimeout(()=>document.getElementById('csa-enquiry-name').focus(),40)};
   const close=()=>{overlay.style.display='none';document.body.classList.remove('csa-modal-open')};
