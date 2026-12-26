@@ -118,20 +118,6 @@ if(clean($("topic").value))build()}));
 $("generate").addEventListener("click",build);
 document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{const ok=await copyText($(b.dataset.copy).textContent);b.textContent=ok?"Copied":"Copy failed";setTimeout(()=>b.textContent="Copy",1300)}));
 $("copyAll").addEventListener("click",async()=>{if(!last.length){$("status").textContent="Generate a kit first.";return}const ok=await copyText(last.map(x=>"--- "+x[0]+" ---\n"+x[1]).join("\n\n"));$("status").textContent=ok?"Full kit copied.":"Copy was blocked by your browser."});
-function setupMobileMenu(){
-  const btn=document.getElementById("mobile-menu-btn"),menu=document.getElementById("mobile-menu");
-  const openIcon=document.getElementById("menu-icon-open"),closeIcon=document.getElementById("menu-icon-close");
-  if(!btn||!menu||!openIcon||!closeIcon)return;
-  btn.addEventListener("click",()=>{
-    const expanded=btn.getAttribute("aria-expanded")==="true";
-    btn.setAttribute("aria-expanded",String(!expanded));
-    menu.classList.toggle("hidden");openIcon.classList.toggle("hidden");closeIcon.classList.toggle("hidden");
-  });
-  document.querySelectorAll(".mobile-nav-link").forEach(link=>link.addEventListener("click",()=>{
-    btn.setAttribute("aria-expanded","false");menu.classList.add("hidden");
-    openIcon.classList.remove("hidden");closeIcon.classList.add("hidden");
-  }));
-}
 setGoals();
 const currentYear=document.getElementById("current-year");
 if(currentYear)currentYear.textContent=String(new Date().getFullYear());
