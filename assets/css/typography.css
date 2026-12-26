@@ -1,5 +1,4 @@
-/* CSA premium typography system — one family for every page and language. */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap');
+/* CSA shared typography fallback; page-level font choices remain in control. */
 
 :root{
   --csa-font-family:"Inter","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",sans-serif;
