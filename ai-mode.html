@@ -168,7 +168,7 @@ addMessage(answer,'bot');history.push({role:'assistant',content:answer});
 finally{send.disabled=false;typing.textContent='';input.focus();}
 }
 form.addEventListener('submit',function(event){event.preventDefault();event.stopPropagation();ask(input.value);});
-document.querySelectorAll('#chatForm .quick button[data-prompt]').forEach(button=>{
+document.querySelectorAll('.quick button[data-prompt]').forEach(button=>{
 button.addEventListener('click',function(event){event.preventDefault();ask(button.getAttribute('data-prompt'));});
 });
 input.addEventListener('keydown',function(event){
