@@ -18,6 +18,10 @@
     '#csa-sticky-offer strong{color:#8df0b5;font-weight:800}',
     '#csa-sticky-offer a{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:9px 15px;border-radius:999px;background:#8df0b5;color:#10243b;text-decoration:none;font-weight:800}',
     '#csa-sticky-offer button{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;background:#ffffff1c;color:#fff;font-size:20px;line-height:1;cursor:pointer}',
+    '#csa-ai-entry{width:min(1160px,calc(100% - 36px));margin:16px auto;padding:17px 20px;border:1px solid #dfe6f1;border-radius:16px;background:#f7f8ff;display:flex;align-items:center;justify-content:space-between;gap:14px;color:#17243b;font:600 13px/1.5 Inter,Arial,sans-serif}',
+    '#csa-ai-entry p{margin:0;color:#64748b;font-weight:500}',
+    '#csa-ai-entry a{display:inline-flex;white-space:nowrap;padding:10px 15px;border-radius:999px;background:#17243b;color:#fff;text-decoration:none;font-weight:800}',
+    '@media(max-width:560px){#csa-ai-entry{width:calc(100% - 24px);padding:14px;align-items:flex-start;flex-direction:column}}',
     '#csa-work-showcase{margin:clamp(42px,7vw,84px) auto;padding:clamp(24px,4vw,48px);width:min(1160px,calc(100% - 36px));border:1px solid #e4e9f1;border-radius:24px;background:linear-gradient(145deg,#fff 0%,#f5f7fc 100%);color:#17243b;font-family:Inter,Arial,sans-serif}',
     '#csa-work-showcase .csa-show-kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:#6755c7}',
     '#csa-work-showcase h2{margin:10px 0;font-size:clamp(25px,4vw,38px);line-height:1.12;letter-spacing:-.04em;color:#15233c}',
@@ -67,6 +71,13 @@
       track('csa_offer_bar_dismiss', {offer:'reels_editing_599'});
     });
     document.body.appendChild(bar);
+  }
+
+  if (!/\/ai-mode\.html$/i.test(location.pathname) && !document.getElementById('csa-ai-entry')) {
+    var aiEntry = document.createElement('aside');
+    aiEntry.id = 'csa-ai-entry';
+    aiEntry.innerHTML = '<p><strong>Need help choosing a service?</strong><br>Ask CSA AI in Hindi, Hinglish or English.</p><a href="/ai-mode.html">Explore CSA AI Mode ↗</a>';
+    document.body.appendChild(aiEntry);
   }
 
   if (isHome && !document.getElementById('csa-work-showcase')) {
