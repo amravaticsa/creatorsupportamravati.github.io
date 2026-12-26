@@ -20,12 +20,17 @@ var css=[
 '#csa-sticky-offer button{position:absolute;right:14px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;background:#ffffff1c;color:#fff;font-size:20px;cursor:pointer}',
 'body.csa-has-sticky-offer{padding-bottom:62px!important}',
 '#csa-offer-overlay{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(10,17,34,.62)}',
-'#csa-offer-card{position:relative;width:min(440px,100%);padding:30px 26px 26px;border:1px solid #e7d6aa;border-radius:20px;background:#fff;color:#17243b;box-shadow:0 24px 80px #0004;font-family:Inter,Arial,sans-serif;text-align:center}',
-'#csa-offer-card .eyebrow{font-size:10px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#9b6b13}',
-'#csa-offer-card h2{font-size:27px;line-height:1.15;margin:10px 0;color:#101b35}',
-'#csa-offer-card p{font-size:13px;line-height:1.65;color:#667085;margin:0 0 18px}',
-'#csa-offer-card .csa-offer-cta{display:inline-flex;padding:12px 18px;border-radius:999px;background:#101b35;color:#fff;text-decoration:none;font-size:13px;font-weight:800}',
-'#csa-offer-close{position:absolute;right:12px;top:12px;width:34px;height:34px;border:0;border-radius:50%;background:#f0f2f5;color:#26344b;font-size:20px;cursor:pointer}',
+'#csa-offer-card{position:relative;width:min(100%,520px);max-height:92vh;overflow:auto;padding:30px;border:1px solid rgba(255,255,255,.55);border-radius:24px;background:linear-gradient(145deg,#fff 0%,#f4f7ff 100%);color:#171b27;box-shadow:0 28px 90px rgba(0,0,0,.3);font-family:Inter,Arial,sans-serif;text-align:left}',
+'#csa-offer-card .eyebrow{display:inline-flex;padding:7px 11px;border-radius:99px;background:#e8f8ef;color:#137443;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}',
+'#csa-offer-card h2{font-size:clamp(27px,6vw,38px);line-height:1.08;margin:18px 42px 10px 0;color:#111827;font-weight:800;letter-spacing:-.04em}',
+'#csa-offer-card p{font-size:15px;line-height:1.65;color:#536075;margin:0 0 18px}',
+'#csa-offer-card .csa-offer-price{margin:20px 0;padding:17px 18px;border-radius:17px;background:#111d37;color:#fff}',
+'#csa-offer-card .csa-offer-price strong{display:block;font-size:clamp(30px,7vw,42px);line-height:1.1;letter-spacing:-.04em;color:#8df0b5}',
+'#csa-offer-card ul{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px;margin:18px 0;padding:0;list-style:none;color:#364257;font-size:13px}',
+'#csa-offer-card li:before{content:"✓";margin-right:7px;color:#15945a;font-weight:800}',
+'#csa-offer-card .csa-offer-cta{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:15px 18px;border-radius:13px;background:#128c50;color:#fff;text-decoration:none;font-size:15px;font-weight:750}',
+'#csa-offer-card .csa-offer-terms{margin:12px 0 0;text-align:center;font-size:11px;color:#788397}',
+'#csa-offer-close{position:absolute;right:14px;top:14px;width:38px;height:38px;border:0;border-radius:50%;background:#e9edf5;color:#283247;font-size:25px;line-height:1;cursor:pointer}',
 '#csa-ai-entry{width:min(1160px,calc(100% - 36px));margin:16px auto;padding:17px 20px;border:1px solid #dfe6f1;border-radius:16px;background:#f7f8ff;display:flex;align-items:center;justify-content:space-between;gap:14px;color:#17243b;font:600 13px/1.5 Inter,Arial,sans-serif}',
 '#csa-ai-entry p{margin:0;color:#64748b;font-weight:500}#csa-ai-entry a{display:inline-flex;white-space:nowrap;padding:10px 15px;border-radius:999px;background:#17243b;color:#fff;text-decoration:none;font-weight:800}',
 '#csa-work-showcase,#csa-client-feedback{margin:clamp(42px,7vw,84px) auto;padding:clamp(24px,4vw,48px);width:min(1160px,calc(100% - 36px));border:1px solid #e4e9f1;border-radius:24px;background:linear-gradient(145deg,#fff 0%,#f5f7fc 100%);color:#17243b;font-family:Inter,Arial,sans-serif}',
@@ -48,6 +53,8 @@ var css=[
 '#csa-client-feedback .csa-slider-controls{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}',
 '#csa-client-feedback .csa-slider-controls button{width:38px;height:38px;border:1px solid #dce2eb;border-radius:50%;background:#fff;color:#17243b;font-size:18px;cursor:pointer}',
 '@media(max-width:850px){#csa-work-showcase .csa-work-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+'@media(max-width:420px){#csa-offer-card{padding:25px 21px;border-radius:20px}#csa-offer-card ul{grid-template-columns:1fr}}',
+'@media(prefers-reduced-motion:no-preference){#csa-offer-card{animation:csaOfferIn .24s ease-out}@keyframes csaOfferIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}}',
 '@media(max-width:560px){#csa-floating-wa{right:12px;bottom:82px;padding:11px 13px}#csa-quick-enquiry{right:12px;bottom:135px;padding:10px 12px;font-size:11px}#csa-sticky-offer{justify-content:space-between;gap:8px;padding:9px 46px 9px 12px;font-size:11px}#csa-sticky-offer .csa-offer-copy{display:block;max-width:58%}#csa-sticky-offer a{padding:9px 11px;font-size:11px}body.csa-has-sticky-offer{padding-bottom:56px!important}#csa-ai-entry{width:calc(100% - 24px);padding:14px;align-items:flex-start;flex-direction:column}#csa-work-showcase,#csa-client-feedback{width:calc(100% - 24px);padding:22px 16px;border-radius:18px}#csa-work-showcase .csa-work-grid{gap:9px}#csa-work-showcase .csa-work-card{min-height:165px;padding:14px}#csa-work-showcase .csa-work-card strong{font-size:14px}#csa-offer-overlay{display:none!important}}',
 '@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}'
 ].join('');
@@ -83,13 +90,15 @@ document.body.appendChild(bar);document.body.classList.add('csa-has-sticky-offer
 }
 function createOfferPopup(){
 if(document.getElementById('csa-offer-overlay'))return;
-var overlay=document.createElement('div');overlay.id='csa-offer-overlay';overlay.innerHTML='<section id="csa-offer-card" role="dialog" aria-modal="true" aria-labelledby="csa-offer-title"><button id="csa-offer-close" type="button" aria-label="Close offer">×</button><span class="eyebrow">Limited service offer</span><h2 id="csa-offer-title">Reels Editing from ₹599</h2><p>Share your video length, editing style and delivery requirement. CSA will confirm the final scope and quotation before work begins.</p><a class="csa-offer-cta" href="'+offerUrl+'" target="_blank" rel="noopener noreferrer">Discuss this offer on WhatsApp ↗</a></section>';
+var overlay=document.createElement('div');overlay.id='csa-offer-overlay';overlay.setAttribute('role','presentation');
+overlay.innerHTML='<section id="csa-offer-card" role="dialog" aria-modal="true" aria-labelledby="csa-offer-title" aria-describedby="csa-offer-description"><button id="csa-offer-close" type="button" aria-label="Close offer popup">×</button><span class="eyebrow">Special Reels Editing Offer</span><h2 id="csa-offer-title">Make Your Reels Stand Out!</h2><p id="csa-offer-description">Professional short-form video editing for creators, businesses and brands by Creator Support Amravati.</p><div class="csa-offer-price"><span style="display:block;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#d5deed;margin-bottom:6px">Reels Editing</span><strong>Starting at ₹599</strong></div><ul><li>Instagram Reels</li><li>YouTube Shorts</li><li>Transitions &amp; Effects</li><li>Text, Captions &amp; Music</li></ul><a class="csa-offer-cta" href="'+offerUrl+'" target="_blank" rel="noopener noreferrer">Get Your Reels Edited on WhatsApp <span aria-hidden="true">→</span></a><p class="csa-offer-terms">Starting price; final quote depends on video length and editing requirements. Terms apply.</p></section>';
 document.body.appendChild(overlay);
-var close=overlay.querySelector('#csa-offer-close');function hide(){overlay.style.display='none';try{sessionStorage.setItem('csaOfferPopupShown','1');}catch(_){}}
+var close=overlay.querySelector('#csa-offer-close'),previouslyFocused=null;
+function hide(){overlay.style.display='none';document.body.style.overflow='';if(previouslyFocused&&previouslyFocused.focus)previouslyFocused.focus();try{sessionStorage.setItem('csaOfferPopupShown','1');}catch(_){}}
 close.addEventListener('click',hide);overlay.addEventListener('click',function(e){if(e.target===overlay)hide();});
-overlay.querySelector('a').addEventListener('click',function(){track('csa_offer_popup_click',{offer:'reels_editing_599'});hide();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&overlay.style.display==='flex')hide();});
-function show(){var done=false;try{done=sessionStorage.getItem('csaOfferPopupShown')==='1';}catch(_){}if(done||window.innerWidth<=760)return;overlay.style.display='flex';track('csa_offer_popup_view',{trigger:'timed_or_exit'});}
+overlay.querySelector('a').addEventListener('click',function(){track('csa_offer_popup_click',{offer:'reels_editing_599'});hide();});
+function show(){var done=false;try{done=sessionStorage.getItem('csaOfferPopupShown')==='1';}catch(_){}if(done||window.innerWidth<=760)return;previouslyFocused=document.activeElement;overlay.style.display='flex';document.body.style.overflow='hidden';close.focus();track('csa_offer_popup_view',{trigger:'timed_or_exit'});}
 var timer=window.setTimeout(show,22000);
 document.addEventListener('mouseout',function(e){if(e.clientY<=0){window.clearTimeout(timer);show();}},{passive:true});
 }
