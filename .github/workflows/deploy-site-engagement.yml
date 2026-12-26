@@ -1,0 +1,64 @@
+name: Deploy CSA site engagement features
+on:
+  push:
+    branches: [main]
+    paths:
+      - "assets/js/csa-site-engagement.js"
+      - ".github/workflows/deploy-site-engagement.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: csa-site-engagement-deploy
+  cancel-in-progress: false
+jobs:
+  inject:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ github.token }}
+      - name: Add shared engagement script to public pages
+        run: |
+          python <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path(".")
+          excluded_dirs = {".git", ".github", "global-platform", "video-api", "android-csa-video", "admin", "editor", "api", "functions"}
+          excluded_names = re.compile(r"(?:^|[-_])(admin|dashboard|editor|portal|login|auth|payment|checkout|test|preview)(?:[-_.]|$)", re.I)
+          script = '<script defer src="/assets/js/csa-site-engagement.js?v=20261226"></script>'
+          changed = []
+          skipped = []
+
+          for path in root.rglob("*.html"):
+              rel = path.relative_to(root)
+              if any(part in excluded_dirs for part in rel.parts[:-1]) or excluded_names.search(path.stem):
+                  skipped.append(str(rel))
+                  continue
+              html = path.read_text(encoding="utf-8")
+              if script in html:
+                  continue
+              if re.search(r"</body\s*>", html, re.I):
+                  html = re.sub(r"</body\s*>", script + "\\n</body>", html, count=1, flags=re.I)
+                  path.write_text(html, encoding="utf-8")
+                  changed.append(str(rel))
+          print(f"Injected shared feature script into {len(changed)} public HTML pages.")
+          print(f"Skipped {len(skipped)} internal/non-public HTML pages.")
+          if not changed:
+              print("No new pages needed injection.")
+          PY
+      - name: Commit public-page integration
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.html'
+          if git diff --cached --quiet; then
+            echo "No HTML changes to commit."
+          else
+            git commit -m "Add WhatsApp, Reels offer bar and project showcase site-wide"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
