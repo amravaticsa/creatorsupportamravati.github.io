@@ -111,7 +111,35 @@
 const API='https://csa-ai-mode-free.creatorsupportamravati.workers.dev';
 const messages=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('messageInput'),send=document.getElementById('sendBtn'),typing=document.getElementById('typing');
 const history=[];
-function add(text,who){const el=document.createElement('div');el.className='msg '+(who==='user'?'user':'bot');el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight;}
+function add(text,who){
+const el=document.createElement('div');el.className='msg '+(who==='user'?'user':'bot');
+if(who==='user'){el.textContent=text;}
+else{
+function inline(parent,value){
+const re=/\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|`([^`]+)`|\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
+let last=0,m;
+while((m=re.exec(value))){
+if(m.index>last)parent.appendChild(document.createTextNode(value.slice(last,m.index)));
+let node;
+if(m[1]){node=document.createElement('strong');node.textContent=m[1];}
+else if(m[2]){node=document.createElement('em');node.textContent=m[2];}
+else if(m[3]){node=document.createElement('code');node.textContent=m[3];}
+else{node=document.createElement('a');node.textContent=m[4];node.href=m[5];node.target='_blank';node.rel='noopener noreferrer';}
+parent.appendChild(node);last=re.lastIndex;
+}
+if(last<value.length)parent.appendChild(document.createTextNode(value.slice(last)));
+}
+const lines=String(text).split(/\\r?\\n/);let list=null;
+for(const line of lines){
+const item=line.match(/^\\s*(?:[-•]|\\d+[.)])\\s+(.+)$/);
+if(item){if(!list){list=document.createElement('ul');el.appendChild(list);}const li=document.createElement('li');inline(li,item[1]);list.appendChild(li);continue;}
+list=null;
+if(!line.trim()){el.appendChild(document.createElement('br'));continue;}
+const p=document.createElement('p');inline(p,line);el.appendChild(p);
+}
+}
+messages.appendChild(el);messages.scrollTop=messages.scrollHeight;
+}
 async function ask(value){const message=value.trim();if(!message||send.disabled)return;add(message,'user');history.push({role:'user',content:message});input.value='';send.disabled=true;typing.textContent='CSA AI is thinking…';try{const res=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-6)})});const data=await res.json();if(!res.ok)throw new Error(data.error||'AI service unavailable');const answer=data.answer||'Abhi jawab nahi mil paaya.';add(answer,'bot');history.push({role:'assistant',content:answer});}catch(e){add(e.message||'Connection issue. Please try again.','bot');}finally{send.disabled=false;typing.textContent='';input.focus();}}
 form.addEventListener('submit',e=>{e.preventDefault();ask(input.value);});
 document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.getAttribute('data-prompt'))));
