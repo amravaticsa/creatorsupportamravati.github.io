@@ -94,12 +94,12 @@ var overlay=document.createElement('div');overlay.id='csa-offer-overlay';overlay
 overlay.innerHTML='<section id="csa-offer-card" role="dialog" aria-modal="true" aria-labelledby="csa-offer-title" aria-describedby="csa-offer-description"><button id="csa-offer-close" type="button" aria-label="Close offer popup">×</button><span class="eyebrow">Special Reels Editing Offer</span><h2 id="csa-offer-title">Make Your Reels Stand Out!</h2><p id="csa-offer-description">Professional short-form video editing for creators, businesses and brands by Creator Support Amravati.</p><div class="csa-offer-price"><span style="display:block;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#d5deed;margin-bottom:6px">Reels Editing</span><strong>Starting at ₹599</strong></div><ul><li>Instagram Reels</li><li>YouTube Shorts</li><li>Transitions &amp; Effects</li><li>Text, Captions &amp; Music</li></ul><a class="csa-offer-cta" href="'+offerUrl+'" target="_blank" rel="noopener noreferrer">Get Your Reels Edited on WhatsApp <span aria-hidden="true">→</span></a><p class="csa-offer-terms">Starting price; final quote depends on video length and editing requirements. Terms apply.</p></section>';
 document.body.appendChild(overlay);
 var close=overlay.querySelector('#csa-offer-close'),previouslyFocused=null;
-function hide(){overlay.style.display='none';document.body.style.overflow='';if(previouslyFocused&&previouslyFocused.focus)previouslyFocused.focus();try{sessionStorage.setItem('csaOfferPopupShown','1');}catch(_){}}
+function hide(){overlay.style.display='none';document.body.style.overflow='';if(previouslyFocused&&previouslyFocused.focus)previouslyFocused.focus();}
 close.addEventListener('click',hide);overlay.addEventListener('click',function(e){if(e.target===overlay)hide();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&overlay.style.display==='flex')hide();});
 overlay.querySelector('a').addEventListener('click',function(){track('csa_offer_popup_click',{offer:'reels_editing_599'});hide();});
-function show(){var done=false;try{done=sessionStorage.getItem('csaOfferPopupShown')==='1';}catch(_){}if(done||window.innerWidth<=760)return;previouslyFocused=document.activeElement;overlay.style.display='flex';document.body.style.overflow='hidden';close.focus();track('csa_offer_popup_view',{trigger:'timed_or_exit'});}
-var timer=window.setTimeout(show,22000);
+function show(){if(window.innerWidth<=760)return;previouslyFocused=document.activeElement;overlay.style.display='flex';document.body.style.overflow='hidden';close.focus();track('csa_offer_popup_view',{trigger:'page_load_or_exit'});}
+var timer=window.setTimeout(show,5000);
 document.addEventListener('mouseout',function(e){if(e.clientY<=0){window.clearTimeout(timer);show();}},{passive:true});
 }
 function addAiEntry(){
