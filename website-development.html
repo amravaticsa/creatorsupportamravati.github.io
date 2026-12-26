@@ -134,4 +134,5 @@ document.getElementById('wd-consult-form').addEventListener('submit',function(e)
 document.querySelectorAll(".wd-card-click").forEach(function(card){function go(e){if(e.target.closest("a,button"))return;var href=card.getAttribute("data-card-href");if(href)window.location.href=href;}card.addEventListener("click",go);card.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();window.location.href=card.getAttribute("data-card-href");}});});
 </script>
 <script src="assets/js/firebase-config.js"></script><script src="assets/js/csa-engagement.js"></script><script src="/assets/js/role-menu.js?v=20261121"></script>
-</div></body></html>
+</div><script defer src="/assets/js/csa-site-engagement.js?v=20261226"></script>
+</body></html>
