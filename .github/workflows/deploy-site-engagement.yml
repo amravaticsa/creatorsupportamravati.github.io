@@ -42,7 +42,7 @@ jobs:
               if script in html:
                   continue
               if re.search(r"</body\s*>", html, re.I):
-                  html = re.sub(r"</body\s*>", script + "\\n</body>", html, count=1, flags=re.I)
+                  html = re.sub(r"</body\s*>", script + "\n</body>", html, count=1, flags=re.I)
                   path.write_text(html, encoding="utf-8")
                   changed.append(str(rel))
           print(f"Injected shared feature script into {len(changed)} public HTML pages.")
