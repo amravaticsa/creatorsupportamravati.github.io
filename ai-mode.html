@@ -31,7 +31,7 @@
 .chat-head strong{display:block;color:#172746;font-size:15px}.chat-head small{display:block;color:#667085;font-size:12px;margin-top:4px}
 .status{margin-left:auto;color:#16834d;font-size:11px;font-weight:800;white-space:nowrap}
 .messages{height:420px;overflow:auto;padding:22px;background:#f7f8fb;display:flex;flex-direction:column;gap:13px}
-.msg{max-width:85%;padding:12px 15px;border-radius:12px;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg{max-width:85%;padding:12px 15px;border-radius:12px;font-size:13px;line-height:1.7;white-space:normal;overflow-wrap:anywhere}.msg p{margin:0 0 7px}.msg p:last-child{margin-bottom:0}.msg ul{margin:5px 0 7px;padding-left:20px}.msg li{margin:2px 0}.msg a{color:#8a641f;text-decoration:underline}.msg code{font-size:.92em;background:#f0f2f5;padding:2px 4px;border-radius:4px}
 .bot{align-self:flex-start;background:#fff;border:1px solid #e6eaf0;border-bottom-left-radius:4px;color:#26344b}
 .user{align-self:flex-end;background:#edf4ff;border:1px solid #dce8f8;border-bottom-right-radius:4px;color:#20375b}
 .typing{color:#667085;font-size:11px;padding:0 20px 8px;min-height:18px;background:#f7f8fb}
@@ -108,42 +108,75 @@
 </main><footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><img src="/assets/images/logo.webp" alt="Creator Support Amravati" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:contain"><span>Creator Support <span>Amravati</span></span></a><p>Creative production and digital growth solutions for businesses, creators and brands worldwide.</p><p>Vyanktesh Complex, Shop No. F-101, Mahendra Colony, Amravati, Maharashtra 444604, India</p></div><div><h3>Explore</h3><div class="footer-links"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Our Services</a><a href="portfolio.html">Portfolio</a><a href="blog.html">Blog &amp; Insights</a><a href="contact.html">Contact</a></div></div><div><h3>Policies</h3><div class="footer-links"><a href="privacy-policy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-policy.html">Refund Policy</a><a href="disclaimer.html">Disclaimer</a><a href="copyright-policy.html">Copyright Policy</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="tel:+919225515679">+91 92255 15679</a><a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a><span>Monday–Saturday · 10:00 AM–7:00 PM (IST)</span></div></div></div><div class="footer-bottom"><span>© 2026 Creator Support Amravati. All rights reserved.</span><span>Serving clients in India and worldwide.</span></div></div><nav class="footer-quick-links" aria-label="Important website links" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;padding:14px 12px;margin-top:16px;border-top:1px solid rgba(128,128,128,.25);font-size:14px;text-align:center"><a href="/about.html">About Us</a><span aria-hidden="true">|</span><a href="/contact.html">Contact Us</a><span aria-hidden="true">|</span><a href="/privacy-policy.html">Privacy Policy</a><span aria-hidden="true">|</span><a href="/terms.html">Terms &amp; Conditions</a><span aria-hidden="true">|</span><a href="/refund-policy.html">Refund Policy</a><span aria-hidden="true">|</span><a href="/disclaimer.html">Disclaimer</a><span aria-hidden="true">|</span><a href="/copyright-policy.html">Copyright Policy</a><span aria-hidden="true">|</span><a href="/editorial-policy.html">Editorial Policy</a></nav></footer>
 <script>
 (function(){
+'use strict';
 const API='https://csa-ai-mode-free.creatorsupportamravati.workers.dev';
-const messages=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('messageInput'),send=document.getElementById('sendBtn'),typing=document.getElementById('typing');
+const messages=document.getElementById('messages');
+const form=document.getElementById('chatForm');
+const input=document.getElementById('messageInput');
+const send=document.getElementById('sendBtn');
+const typing=document.getElementById('typing');
+if(!messages||!form||!input||!send||!typing)return;
 const history=[];
-function add(text,who){
-const el=document.createElement('div');el.className='msg '+(who==='user'?'user':'bot');
-if(who==='user'){el.textContent=text;}
-else{
-function inline(parent,value){
-const re=/\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|`([^`]+)`|\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
-let last=0,m;
-while((m=re.exec(value))){
-if(m.index>last)parent.appendChild(document.createTextNode(value.slice(last,m.index)));
+function renderInline(parent,value){
+const pattern=/\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+let cursor=0,match;
+while((match=pattern.exec(value))){
+if(match.index>cursor)parent.appendChild(document.createTextNode(value.slice(cursor,match.index)));
 let node;
-if(m[1]){node=document.createElement('strong');node.textContent=m[1];}
-else if(m[2]){node=document.createElement('em');node.textContent=m[2];}
-else if(m[3]){node=document.createElement('code');node.textContent=m[3];}
-else{node=document.createElement('a');node.textContent=m[4];node.href=m[5];node.target='_blank';node.rel='noopener noreferrer';}
-parent.appendChild(node);last=re.lastIndex;
+if(match[1]){node=document.createElement('strong');node.textContent=match[1];}
+else if(match[2]){node=document.createElement('em');node.textContent=match[2];}
+else if(match[3]){node=document.createElement('code');node.textContent=match[3];}
+else{node=document.createElement('a');node.textContent=match[4];node.href=match[5];node.target='_blank';node.rel='noopener noreferrer';}
+parent.appendChild(node);cursor=pattern.lastIndex;
 }
-if(last<value.length)parent.appendChild(document.createTextNode(value.slice(last)));
+if(cursor<value.length)parent.appendChild(document.createTextNode(value.slice(cursor)));
 }
-const lines=String(text).split(/\\r?\\n/);let list=null;
-for(const line of lines){
-const item=line.match(/^\\s*(?:[-•]|\\d+[.)])\\s+(.+)$/);
-if(item){if(!list){list=document.createElement('ul');el.appendChild(list);}const li=document.createElement('li');inline(li,item[1]);list.appendChild(li);continue;}
+function addMessage(value,who){
+const bubble=document.createElement('div');
+bubble.className='msg '+(who==='user'?'user':'bot');
+if(who==='user'){bubble.textContent=value;}
+else{
+let list=null;
+String(value).split(/\r?\n/).forEach(line=>{
+const item=line.match(/^\s*(?:[-•]|\d+[.)])\s+(.+)$/);
+if(item){
+if(!list){list=document.createElement('ul');bubble.appendChild(list);}
+const li=document.createElement('li');renderInline(li,item[1]);list.appendChild(li);return;
+}
 list=null;
-if(!line.trim()){el.appendChild(document.createElement('br'));continue;}
-const p=document.createElement('p');inline(p,line);el.appendChild(p);
+if(!line.trim()){bubble.appendChild(document.createElement('br'));return;}
+const p=document.createElement('p');renderInline(p,line);bubble.appendChild(p);
+});
 }
+messages.appendChild(bubble);messages.scrollTop=messages.scrollHeight;
 }
-messages.appendChild(el);messages.scrollTop=messages.scrollHeight;
+async function ask(value){
+const message=String(value||'').trim();
+if(!message||send.disabled)return;
+addMessage(message,'user');
+history.push({role:'user',content:message});
+input.value='';
+send.disabled=true;
+typing.textContent='CSA AI is thinking…';
+try{
+const response=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-6)})});
+let data={};try{data=await response.json();}catch(_){}
+if(!response.ok)throw new Error(data.error||'AI service unavailable. Please try again.');
+const answer=data.answer||'Abhi jawab nahi mil paaya.';
+addMessage(answer,'bot');history.push({role:'assistant',content:answer});
+}catch(error){addMessage(error.message||'Connection issue. Please try again.','bot');}
+finally{send.disabled=false;typing.textContent='';input.focus();}
 }
-async function ask(value){const message=value.trim();if(!message||send.disabled)return;add(message,'user');history.push({role:'user',content:message});input.value='';send.disabled=true;typing.textContent='CSA AI is thinking…';try{const res=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history:history.slice(-6)})});const data=await res.json();if(!res.ok)throw new Error(data.error||'AI service unavailable');const answer=data.answer||'Abhi jawab nahi mil paaya.';add(answer,'bot');history.push({role:'assistant',content:answer});}catch(e){add(e.message||'Connection issue. Please try again.','bot');}finally{send.disabled=false;typing.textContent='';input.focus();}}
-form.addEventListener('submit',e=>{e.preventDefault();ask(input.value);});
-document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.getAttribute('data-prompt'))));
-input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit();}});
+form.addEventListener('submit',function(event){event.preventDefault();event.stopPropagation();ask(input.value);});
+document.querySelectorAll('#chatForm .quick button[data-prompt]').forEach(button=>{
+button.addEventListener('click',function(event){event.preventDefault();ask(button.getAttribute('data-prompt'));});
+});
+input.addEventListener('keydown',function(event){
+if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){
+event.preventDefault();event.stopPropagation();
+if(typeof form.requestSubmit==='function')form.requestSubmit();else ask(input.value);
+}
+});
 })();
 </script>
 <script src="/assets/js/role-menu.js?v=20261121"></script>
