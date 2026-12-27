@@ -23,13 +23,13 @@
     var href = (link.getAttribute('href') || '').trim();
     var label = clean(link.innerText || link.getAttribute('aria-label') || link.title || href);
     if (/^tel:/i.test(href)) {
-      send('phone_click', {link_url: href, link_text: label});
+      send('phone_call', {link_url: href, link_text: label});
     } else if (/^mailto:/i.test(href)) {
       send('email_click', {link_url: href, link_text: label});
     } else if (/wa\.me|whatsapp\.com/i.test(href)) {
-      send('whatsapp_click', {link_url: href, link_text: label});
+      send('click_whatsapp', {link_url: href, link_text: label});
     } else if (/forms\.gle|docs\.google\.com\/forms/i.test(href)) {
-      send('booking_click', {link_url: href, link_text: label});
+      send('booking_form_open', {link_url: href, link_text: label});
     } else if (/payment\.html/i.test(href)) {
       send('payment_page_click', {link_url: href, link_text: label});
     } else if (/booking\.html/i.test(href)) {
