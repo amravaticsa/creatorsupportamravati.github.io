@@ -13,7 +13,6 @@ if(window.__csaCoreConversionTracking)return;window.__csaCoreConversionTracking=
 document.addEventListener('click',function(e){
 var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
 var href=(a.getAttribute('href')||'').trim(),label=(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,100);
-if(/^tel:/i.test(href))track('phone_call',{link_url:href,link_text:label});
 
 else if(/forms\\.gle|docs\\.google\\.com\\/forms/i.test(href))track('booking_form_open',{link_url:href,link_text:label});
 },true);
