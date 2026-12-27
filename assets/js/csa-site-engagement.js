@@ -79,12 +79,11 @@ wa.addEventListener('click',function(){track('csa_floating_whatsapp_click',{plac
 if(!document.getElementById('csa-quick-enquiry')){
 var q=document.createElement('button');q.id='csa-quick-enquiry';q.type='button';q.textContent='Quick Enquiry';q.setAttribute('data-csa-enquiry','');q.addEventListener('click',function(){track('csa_quick_enquiry_open',{placement:'floating'});});document.body.appendChild(q);
 }
-var dismissed=false;try{dismissed=sessionStorage.getItem('csaOfferBarDismissed')==='1';}catch(_){}
-if(!dismissed&&!document.getElementById('csa-sticky-offer')){
+if(!document.getElementById('csa-sticky-offer')){
 var bar=document.createElement('aside');bar.id='csa-sticky-offer';bar.setAttribute('aria-label','Reels Editing offer');
 bar.innerHTML='<div class="csa-offer-copy"><span>Special offer</span><strong>Reels Editing from ₹599</strong></div><a href="'+offerUrl+'" target="_blank" rel="noopener noreferrer">Enquire now ↗</a><button type="button" aria-label="Dismiss offer">×</button>';
 bar.querySelector('a').addEventListener('click',function(){track('csa_offer_bar_click',{offer:'reels_editing_599'});});
-bar.querySelector('button').addEventListener('click',function(){bar.remove();document.body.classList.remove('csa-has-sticky-offer');try{sessionStorage.setItem('csaOfferBarDismissed','1');}catch(_){}track('csa_offer_bar_dismiss',{offer:'reels_editing_599'});});
+bar.querySelector('button').addEventListener('click',function(){bar.remove();document.body.classList.remove('csa-has-sticky-offer');track('csa_offer_bar_dismiss',{offer:'reels_editing_599'});});
 document.body.appendChild(bar);document.body.classList.add('csa-has-sticky-offer');
 }
 }
@@ -124,6 +123,7 @@ section.querySelectorAll('[data-feedback-dir]').forEach(function(btn){btn.addEve
 }
 }
 function init(){
+if(!document.body||!document.head)return;
 addStyle();createContactControls();createOfferPopup();addAiEntry();addHomeShowcase();
 ensureEnquiryScript();
 document.addEventListener('click',function(e){
@@ -134,5 +134,6 @@ e.preventDefault();
 ensureEnquiryScript().then(function(){trigger.click();});
 },true);
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+window.addEventListener('pageshow',function(){if(!document.getElementById('csa-floating-wa')||!document.getElementById('csa-quick-enquiry')||!document.getElementById('csa-sticky-offer'))init();});
 })();
