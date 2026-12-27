@@ -14,7 +14,7 @@ document.addEventListener('click',function(e){
 var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
 var href=(a.getAttribute('href')||'').trim(),label=(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,100);
 if(/^tel:/i.test(href))track('phone_call',{link_url:href,link_text:label});
-else if(/wa\\.me|whatsapp\\.com|api\\.whatsapp\\.com/i.test(href))track('click_whatsapp',{link_url:href.split('?')[0],link_text:label});
+
 else if(/forms\\.gle|docs\\.google\\.com\\/forms/i.test(href))track('booking_form_open',{link_url:href,link_text:label});
 },true);
 }
