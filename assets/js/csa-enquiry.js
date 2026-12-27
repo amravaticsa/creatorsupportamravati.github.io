@@ -71,8 +71,9 @@
   document.getElementById('csa-enquiry-form').addEventListener('submit',e=>{
     e.preventDefault();const d=new FormData(e.currentTarget);
     const msg=['Hello Creator Support Amravati, I would like to discuss a project.','Name: '+d.get('name'),'Phone: '+d.get('phone'),'Business/Brand: '+(d.get('business')||'Not provided'),'Service: '+d.get('service'),'Requirement: '+(d.get('details')||'Please contact me to discuss.')].join('\n');
-    track('form_submit',{form_name:'project_enquiry',submission_method:'whatsapp_handoff',service_category:String(d.get('service')||'').slice(0,80)});
-    track('booking_submit',{form_name:'project_enquiry',submission_method:'whatsapp_handoff',service_category:String(d.get('service')||'').slice(0,80)});
+    const eventContext={form_name:'project_enquiry',submission_method:'whatsapp_handoff',service_category:String(d.get('service')||'').slice(0,80)};
+    track('form_submit',eventContext);
+    track('whatsapp_handoff_initiated',eventContext);
     const whatsappUrl='https://api.whatsapp.com/send?phone=919225515679&text='+encodeURIComponent(msg);
     const whatsappWindow=window.open(whatsappUrl,'_blank');
     if(!whatsappWindow)window.location.href=whatsappUrl;
