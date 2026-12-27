@@ -7,6 +7,8 @@ var offerText='Hi CSA, I am interested in Reels Editing starting at ₹599.';
 var offerUrl='https://wa.me/'+phone+'?text='+encodeURIComponent(offerText);
 var path=location.pathname;
 var isHome=path==='/'||/\/index\.html$/i.test(path);
+var navEntry=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];
+var isPageRefresh=!!navEntry&&navEntry.type==='reload';
 function track(name,params){window.dataLayer=window.dataLayer||[];if(typeof window.gtag==='function')window.gtag('event',name,Object.assign({page_path:path},params||{}));}
 function addStyle(){
 var css=[
@@ -88,7 +90,7 @@ document.body.appendChild(bar);document.body.classList.add('csa-has-sticky-offer
 }
 }
 function createOfferPopup(){
-if(document.getElementById('csa-offer-overlay'))return;
+if(!isPageRefresh||window.innerWidth<=760||document.getElementById('csa-offer-overlay'))return;
 var overlay=document.createElement('div');overlay.id='csa-offer-overlay';overlay.setAttribute('role','presentation');
 overlay.innerHTML='<section id="csa-offer-card" role="dialog" aria-modal="true" aria-labelledby="csa-offer-title" aria-describedby="csa-offer-description"><button id="csa-offer-close" type="button" aria-label="Close offer popup">×</button><span class="eyebrow">Special Reels Editing Offer</span><h2 id="csa-offer-title">Make Your Reels Stand Out!</h2><p id="csa-offer-description">Professional short-form video editing for creators, businesses and brands by Creator Support Amravati.</p><div class="csa-offer-price"><span style="display:block;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#d5deed;margin-bottom:6px">Reels Editing</span><strong>Starting at ₹599</strong></div><ul><li>Instagram Reels</li><li>YouTube Shorts</li><li>Transitions &amp; Effects</li><li>Text, Captions &amp; Music</li></ul><a class="csa-offer-cta" href="'+offerUrl+'" target="_blank" rel="noopener noreferrer">Get Your Reels Edited on WhatsApp <span aria-hidden="true">→</span></a><p class="csa-offer-terms">Starting price; final quote depends on video length and editing requirements. Terms apply.</p></section>';
 document.body.appendChild(overlay);
@@ -97,9 +99,9 @@ function hide(){popupDismissed=true;overlay.style.display='none';document.body.s
 close.addEventListener('click',hide);overlay.addEventListener('click',function(e){if(e.target===overlay)hide();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&overlay.style.display==='flex')hide();});
 overlay.querySelector('a').addEventListener('click',function(){track('csa_offer_popup_click',{offer:'reels_editing_599'});hide();});
-function show(trigger){if(popupShown||popupDismissed||window.innerWidth<=760)return;popupShown=true;previouslyFocused=document.activeElement;overlay.style.display='flex';document.body.style.overflow='hidden';close.focus();track('csa_offer_popup_view',{trigger:trigger||'page_load'});}
-var timer=window.setTimeout(function(){show('page_load');},5000);
-document.addEventListener('mouseout',function(e){if(e.clientY<=0&&!popupShown&&!popupDismissed){window.clearTimeout(timer);show('exit_intent');}},{passive:true});
+function show(trigger){if(popupShown||popupDismissed)return;popupShown=true;previouslyFocused=document.activeElement;overlay.style.display='flex';document.body.style.overflow='hidden';close.focus();track('csa_offer_popup_view',{trigger:trigger||'page_refresh'});}
+var timer=window.setTimeout(function(){show('page_refresh');},5000);
+document.addEventListener('mouseout',function(e){if(e.clientY<=0&&!popupShown&&!popupDismissed){window.clearTimeout(timer);show('exit_intent_after_refresh');}},{passive:true});
 }
 function addAiEntry(){
 if(/\/ai-mode\.html$/i.test(path)||document.getElementById('csa-ai-entry'))return;
@@ -108,8 +110,7 @@ var footer=document.querySelector('footer');if(footer&&footer.parentNode)footer.
 }
 function addHomeShowcase(){
 if(!isHome)return;
-var main=document.querySelector('main')||document.querySelector('#main-content');
-if(!main)return;
+var main=document.querySelector('main')||document.querySelector('#main-content');if(!main)return;
 if(!document.getElementById('csa-work-showcase')){
 var work=document.createElement('section');work.id='csa-work-showcase';work.setAttribute('aria-labelledby','csa-work-title');
 work.innerHTML='<span class="csa-show-kicker">Selected work · Published projects</span><h2 id="csa-work-title">Real stories. Real creative work.</h2><p class="csa-show-intro">Explore published project samples from Creator Support Amravati. Each link opens the original public project post.</p><div class="csa-work-grid"><a class="csa-work-card" href="https://www.instagram.com/reel/Dfoy153z16U/" target="_blank" rel="noopener noreferrer"><span class="csa-work-no">PROJECT 01</span><strong>Avni Enterprises</strong><span>Brand-awareness video · View published reel ↗</span></a><a class="csa-work-card" href="https://www.instagram.com/reel/De8ZplfsZTF/" target="_blank" rel="noopener noreferrer"><span class="csa-work-no">PROJECT 02</span><strong>Maths By Ankush Sir</strong><span>Client feedback video · View published reel ↗</span></a><a class="csa-work-card" href="https://www.instagram.com/reel/Ddy9uM7pNgX/" target="_blank" rel="noopener noreferrer"><span class="csa-work-no">PROJECT 03</span><strong>YouTube Monetization</strong><span>Customer experience · View published reel ↗</span></a><a class="csa-work-card" href="https://www.instagram.com/reel/DcbNCwBJvs3/" target="_blank" rel="noopener noreferrer"><span class="csa-work-no">PROJECT 04</span><strong>Shivansh Collection</strong><span>Customer review video · View published reel ↗</span></a></div><div class="csa-show-foot"><p>Want a similar video for your business or creator brand?</p><a href="/portfolio.html">Explore Full Portfolio ↗</a></div>';
@@ -124,15 +125,8 @@ section.querySelectorAll('[data-feedback-dir]').forEach(function(btn){btn.addEve
 }
 function init(){
 if(!document.body||!document.head)return;
-addStyle();createContactControls();createOfferPopup();addAiEntry();addHomeShowcase();
-ensureEnquiryScript();
-document.addEventListener('click',function(e){
-var trigger=e.target.closest('[data-csa-enquiry]');
-if(!trigger)return;
-if(window.__csaEnquiryLoaded)return;
-e.preventDefault();
-ensureEnquiryScript().then(function(){trigger.click();});
-},true);
+addStyle();createContactControls();createOfferPopup();addAiEntry();addHomeShowcase();ensureEnquiryScript();
+document.addEventListener('click',function(e){var trigger=e.target.closest('[data-csa-enquiry]');if(!trigger)return;if(window.__csaEnquiryLoaded)return;e.preventDefault();ensureEnquiryScript().then(function(){trigger.click();});},true);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 window.addEventListener('pageshow',function(){if(!document.getElementById('csa-floating-wa')||!document.getElementById('csa-quick-enquiry')||!document.getElementById('csa-sticky-offer'))init();});
