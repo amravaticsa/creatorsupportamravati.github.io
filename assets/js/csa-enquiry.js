@@ -63,7 +63,6 @@
     const link=e.target.closest('a[href]');
     if(!link)return;
     const href=link.getAttribute('href')||'';
-    if(/^tel:/i.test(href))track('phone_call',{link_url:href,link_text:(link.textContent||'').trim().slice(0,80)});
     else if(/wa\.me\//i.test(href)||/whatsapp/i.test(href))track('click_whatsapp',{link_url:href.split('?')[0],link_text:(link.textContent||'').trim().slice(0,80)});
   });
   document.getElementById('csa-enquiry-close').addEventListener('click',close);
