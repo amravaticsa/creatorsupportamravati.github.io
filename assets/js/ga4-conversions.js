@@ -40,7 +40,6 @@
     var form = event.target;
     if (!form || form.tagName !== 'FORM') return;
     var formName = clean(form.getAttribute('name') || form.id || form.getAttribute('action') || 'unnamed_form');
-    send('form_submit', {form_id: clean(form.id), form_name: formName});
     if (/payment/i.test(location.pathname)) {
       send('payment_start', {form_name: formName});
     }
