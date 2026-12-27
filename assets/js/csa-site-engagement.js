@@ -8,15 +8,6 @@ var offerUrl='https://wa.me/'+phone+'?text='+encodeURIComponent(offerText);
 var path=location.pathname;
 var isHome=path==='/'||/\/index\.html$/i.test(path);
 function track(name,params){window.dataLayer=window.dataLayer||[];if(typeof window.gtag==='function')window.gtag('event',name,Object.assign({page_path:path},params||{}));}
-function bindCoreConversionTracking(){
-if(window.__csaCoreConversionTracking)return;window.__csaCoreConversionTracking=true;
-document.addEventListener('click',function(e){
-var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;
-var href=(a.getAttribute('href')||'').trim(),label=(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,100);
-
-else if(/forms\\.gle|docs\\.google\\.com\\/forms/i.test(href))track('booking_form_open',{link_url:href,link_text:label});
-},true);
-}
 function addStyle(){
 var css=[
 '#csa-floating-wa{position:fixed;right:20px;bottom:88px;z-index:9990;display:flex;align-items:center;gap:9px;padding:13px 17px;border-radius:999px;background:#128c50;color:#fff;text-decoration:none;font:800 13px/1.2 Inter,Arial,sans-serif;box-shadow:0 8px 28px #0c5f3a40}',
