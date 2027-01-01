@@ -507,7 +507,7 @@ function update(){var lines=getLines(),monthly=0,once=0,custom=0;lines.forEach(f
 var total=monthly+once;document.getElementById('dm-custom-total').innerHTML=inr(total)+' <small>estimated</small>';
 document.getElementById('dm-custom-period').textContent=custom?'Plus '+custom+' custom-priced item(s), to be quoted after discussion.':'Based on the services and quantities selected below.';
 document.getElementById('dm-custom-monthly').textContent=inr(monthly)+'/month';document.getElementById('dm-custom-onetime').textContent=inr(once);
-document.getElementById('dm-custom-lines').innerHTML=lines.length?lines.map(function(x){return '<div><span>'+x.name+(x.period==='quantity'?' × '+x.qty:'')+'</span><strong>'+(x.period==='custom'?'Custom':inr(x.total)+(x.period==='monthly'?'/mo':x.period==='one-time'?' one-time':''))+'</strong></div>'}).join(''):'<div class="dm-custom-empty">No services selected yet.</div>';
+document.getElementById('dm-custom-lines').innerHTML=lines.length?lines.map(function(x){return '<div><span>'+x.name+(x.period==='quantity'?' × '+x.qty:'')+'</span><strong>'+(x.period==='custom'?'Custom':inr(x.total)+(x.period==='monthly'?' / month':x.period==='one-time'?' one-time':''))+'</strong></div>'}).join(''):'<div class="dm-custom-empty">No services selected yet.</div>';
 }
 options.forEach(function(row){row.querySelectorAll('input').forEach(function(el){el.addEventListener('change',update);el.addEventListener('input',update)})});
 var send=document.getElementById('dm-custom-send'),status=document.getElementById('dm-custom-save-status');
