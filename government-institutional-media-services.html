@@ -55,6 +55,12 @@
   img { max-width:100%!important; }
   h1,h2,h3 { break-after:avoid!important; }
   table, tr, .svc-card, .svc-project, .svc-deliverable, .svc-step { break-inside:avoid!important; }
+  /* Force the portfolio's own sections into the print tree and reset screen-only effects. */
+  html, body { display:block!important; visibility:visible!important; opacity:1!important; height:auto!important; min-height:0!important; overflow:visible!important; }
+  body > main.svc-page { display:block!important; visibility:visible!important; opacity:1!important; position:static!important; transform:none!important; clip:auto!important; clip-path:none!important; height:auto!important; max-height:none!important; overflow:visible!important; }
+  body > main.svc-page > section, body > main.svc-page > .svc-strip { display:block!important; visibility:visible!important; opacity:1!important; position:static!important; height:auto!important; max-height:none!important; overflow:visible!important; transform:none!important; }
+  body > main.svc-page .svc-wrap, body > main.svc-page .svc-heading, body > main.svc-page .svc-profile, body > main.svc-page .svc-grid, body > main.svc-page .svc-projects, body > main.svc-page .svc-deliverables, body > main.svc-page .svc-steps, body > main.svc-page .svc-faq { visibility:visible!important; opacity:1!important; }
+  body > main.svc-page * { visibility:visible!important; opacity:1!important; }
   /* Do not apply global visibility hiding: it can produce a blank print canvas. */
   main.svc-page { display:block!important; position:static!important; visibility:visible!important; width:100%!important; height:auto!important; overflow:visible!important; }
   main.svc-page * { visibility:visible!important; }
