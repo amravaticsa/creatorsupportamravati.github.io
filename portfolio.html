@@ -120,14 +120,21 @@
 .csa-portfolio .print-button{border:1px solid var(--gold);background:var(--gold);color:#172033;padding:12px 18px;font:800 11px 'DM Sans',sans-serif;letter-spacing:.4px;cursor:pointer;border-radius:3px}
 .csa-portfolio .print-note{font-size:10px;color:#788396;text-align:right;margin:7px auto 0}
 .csa-portfolio .project-print-link{display:none}
+.csa-portfolio .print-contact{display:none}
 @media print{
- @page{size:A4 portrait;margin:13mm 12mm}
- html,body{background:#fff!important;color:#172033!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ @page{size:A4 portrait;margin:10mm 11mm}
+ html,body{width:210mm!important;min-width:0!important;margin:0!important;padding:0!important;background:#fff!important;color:#172033!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ body{font-family:Arial,sans-serif!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
  body{font-size:10pt}
  .topbar,.site-header,.site-footer,.csa-portfolio .hero-actions,.csa-portfolio .filters,.csa-portfolio .print-toolbar,.csa-portfolio .print-note{display:none!important}
- .csa-portfolio{overflow:visible!important;font-size:9pt}
- .csa-portfolio .p-wrap{width:100%!important;max-width:none!important}
- .csa-portfolio .hero{padding:17mm 10mm 13mm!important;break-after:avoid}
+ .csa-portfolio{overflow:visible!important;font-size:8pt!important;width:100%!important}
+ .csa-portfolio .p-wrap{width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
+ .csa-portfolio .print-contact{display:flex!important;justify-content:space-between;gap:5mm;border-top:1px solid #c8a96b;border-bottom:1px solid #e5e8ee;padding:3mm 0;margin:0 0 3mm;font-size:7pt;color:#344054}
+ .csa-portfolio .hero,.csa-portfolio .trust-strip,.csa-portfolio .section,.csa-portfolio .closing{break-inside:auto!important}
+ .csa-portfolio .section-paper{break-before:page!important}
+ .csa-portfolio .approach{break-before:page!important}
+ .csa-portfolio .project,.csa-portfolio .service,.csa-portfolio .step{break-inside:avoid!important;page-break-inside:avoid!important}
+ .csa-portfolio .hero{padding:9mm 7mm 7mm!important;break-after:avoid!important}
  .csa-portfolio .hero-grid{grid-template-columns:1.2fr .8fr!important;gap:8mm!important}
  .csa-portfolio .hero h1{font-size:31pt!important;letter-spacing:-1.2pt!important;margin:8mm 0 4mm!important}
  .csa-portfolio .hero-copy{font-size:9pt!important;line-height:1.55!important}
@@ -137,15 +144,15 @@
  .csa-portfolio .art-mark{font-size:48pt!important}
  .csa-portfolio .art-index{right:-3mm;bottom:2mm}
  .csa-portfolio .hero-meta{font-size:7pt!important;margin-top:5mm!important}
- .csa-portfolio .trust-grid{grid-template-columns:repeat(4,1fr)!important;padding:5mm 0!important;gap:3mm!important}
+ .csa-portfolio .trust-grid{grid-template-columns:repeat(4,1fr)!important;padding:3mm 0!important;gap:2mm!important}
  .csa-portfolio .trust-num{font-size:15pt!important}
  .csa-portfolio .trust-copy strong{font-size:7.5pt!important}
  .csa-portfolio .trust-copy small{font-size:6.5pt!important}
- .csa-portfolio .section{padding:9mm 0!important}
+ .csa-portfolio .section{padding:5mm 0!important}
  .csa-portfolio .section-head{margin-bottom:5mm!important}
  .csa-portfolio .section-head h2,.csa-portfolio .approach-intro h2{font-size:22pt!important;letter-spacing:-.7pt!important}
  .csa-portfolio .section-head p,.csa-portfolio .approach-intro p{font-size:8pt!important}
- .csa-portfolio .projects{grid-template-columns:1fr 1fr!important;gap:4mm!important}
+ .csa-portfolio .projects{grid-template-columns:1fr 1fr!important;gap:3mm!important}
  .csa-portfolio .project{display:block!important;break-inside:avoid;box-shadow:none!important}
  .csa-portfolio .project[hidden]{display:block!important}
  .csa-portfolio .project-media{display:none!important}
@@ -157,7 +164,7 @@
  .csa-portfolio .project-print-link{display:block!important;margin-top:2mm!important;font-size:6pt!important;color:#526078!important;overflow-wrap:anywhere}
  .csa-portfolio .disclaimer{font-size:7pt!important;margin-top:4mm!important;padding:3mm!important}
  .csa-portfolio .services{grid-template-columns:repeat(2,1fr)!important}
- .csa-portfolio .service{min-height:0!important;padding:4mm!important;break-inside:avoid}
+ .csa-portfolio .service{min-height:0!important;padding:3mm!important;break-inside:avoid}
  .csa-portfolio .service h3{font-size:11pt!important;margin:3mm 0 1.5mm!important}
  .csa-portfolio .service p{font-size:7.5pt!important;line-height:1.5!important}
  .csa-portfolio .service-no{font-size:6.5pt!important}
@@ -165,9 +172,11 @@
  .csa-portfolio .step{padding:3mm 0!important;break-inside:avoid}
  .csa-portfolio .step h3{font-size:9pt!important}
  .csa-portfolio .step p{font-size:7.5pt!important}
- .csa-portfolio .closing{padding:10mm 8mm!important;break-inside:avoid}
+ .csa-portfolio .closing{padding:7mm 6mm!important;break-inside:avoid}
  .csa-portfolio .closing h2{font-size:22pt!important}
  .csa-portfolio .closing p{font-size:8pt!important}
+ .csa-portfolio .disclaimer{break-inside:avoid!important}
+ .csa-portfolio .project-print-link{font-size:6pt!important}
  a{color:inherit!important;text-decoration:none!important}
 }
 
@@ -180,6 +189,7 @@
 <div class="topbar"><div class="container"><span>Creator Support Amravati · Creative production &amp; digital growth</span><span><a href="tel:+919225515679">Call: 92255 15679</a> &nbsp; · &nbsp; <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a></span></div></div>
 <header class="site-header"><div class="container header-inner"><a class="brand" href="/index.html"><img src="/assets/images/logo.png" alt="Creator Support Amravati logo" width="48" height="48"><span>Creator Support <span>Amravati</span></span></a><div class="header-quicklinks" aria-label="Quick links"><a href="/portfolio.html" aria-current="page">▣ Portfolio</a><a href="/case-studies.html">✦ Case Studies</a><a href="/events-projects.html">◷ Events</a></div><button class="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" onclick="const n=document.querySelector('.site-header .main-nav');const o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)">☰</button><nav class="main-nav" aria-label="Main navigation"><a href="/index.html">Home</a><a href="/about.html">About</a><a href="/services.html">Services</a><a href="/blog.html">Blog &amp; Guides</a><a href="/portfolio.html" aria-current="page">Portfolio</a><a href="/contact.html">Contact</a></nav></div></header>
 <main class="csa-portfolio">
+<div class="p-wrap print-contact"><strong>CREATOR SUPPORT AMRAVATI</strong><span>+91 92255 15679 · amravati.csa@gmail.com · creatorsupportamravati.in</span></div>
 <div class="p-wrap print-toolbar"><button class="print-button" type="button" onclick="window.print()">Print Portfolio / Save as PDF ↗</button></div><p class="p-wrap print-note">A4 print layout · For client and institutional presentations</p>
 <section class="hero"><div class="p-wrap hero-grid">
  <div><span class="eyebrow">Creator Support Amravati · Selected work</span><h1>Creative work.<br><span>Real-world impact.</span></h1><p class="hero-copy">We bring ideas to life through thoughtful video production, visual design and digital experiences. Explore selected projects and the creative capabilities behind Creator Support Amravati.</p><div class="hero-actions"><a class="btn" href="#selected-work">Explore our work <span>↘</span></a><a class="btn btn-ghost" href="/contact.html">Start a project <span>↗</span></a></div><div class="hero-meta">VIDEO · DESIGN · DIGITAL · WEB · CREATOR SUPPORT</div></div>
@@ -216,8 +226,8 @@
  const root=document.querySelector('.csa-portfolio');
  if(!root)return;
  const buttons=root.querySelectorAll('[data-filter]');
- const cards=root.querySelectorAll('.p-work-card');
- const empty=root.querySelector('.p-empty');
+ const cards=root.querySelectorAll('.project');
+ const empty=root.querySelector('.empty');
  buttons.forEach(function(button){
   button.addEventListener('click',function(){
    const filter=button.getAttribute('data-filter');
