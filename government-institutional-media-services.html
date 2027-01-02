@@ -55,6 +55,12 @@
   img { max-width:100%!important; }
   h1,h2,h3 { break-after:avoid!important; }
   table, tr, .svc-card, .svc-project, .svc-deliverable, .svc-step { break-inside:avoid!important; }
+  /* Explicitly retain the portfolio content in print rendering */
+  body * { visibility:hidden!important; }
+  .svc-page, .svc-page * { visibility:visible!important; }
+  .svc-page { display:block!important; position:relative!important; width:100%!important; height:auto!important; overflow:visible!important; }
+  .svc-page main, main.svc-page { display:block!important; }
+  .svc-page section, .svc-page article, .svc-page table, .svc-page .svc-wrap { visibility:visible!important; }
   .svc-section + .svc-section { break-before:auto!important; }
 }
 </style></head><body>
