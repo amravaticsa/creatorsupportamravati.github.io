@@ -35,86 +35,84 @@
 }
 </script>
 <style>
-/* Portfolio page styles are scoped to avoid changing the shared site header/footer. */
-.csa-portfolio{--p-ink:#142033;--p-muted:#64748b;--p-line:#e4e9f0;--p-navy:#101827;--p-gold:#d7bd83;--p-lilac:#a99bff;color:var(--p-ink);font-family:'DM Sans',sans-serif;overflow:hidden}
+.csa-portfolio{--ink:#172033;--muted:#687386;--line:#e5e8ee;--navy:#101a2b;--gold:#c8a96b;--paper:#f7f7f4;color:var(--ink);font-family:'DM Sans',sans-serif;overflow:hidden}
 .csa-portfolio *{box-sizing:border-box}
-.csa-portfolio a{transition:color .2s ease,background .2s ease,border-color .2s ease,transform .2s ease,box-shadow .2s ease}
-.csa-portfolio .p-wrap{width:min(1180px,calc(100% - 44px));margin-inline:auto}
-.csa-portfolio .p-hero{position:relative;background:radial-gradient(ellipse at 78% 14%,#6e5ab84a,transparent 30%),radial-gradient(ellipse at 12% 95%,#b99b5c26,transparent 34%),var(--p-navy);color:#fff;padding:94px 0 78px}
-.csa-portfolio .p-hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.13;background-image:linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(to bottom,#000,transparent)}
-.csa-portfolio .p-hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:58px}
-.csa-portfolio .p-kicker{display:inline-flex;align-items:center;gap:10px;color:var(--p-gold);font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:800}
-.csa-portfolio .p-kicker:before{content:"";width:28px;height:1px;background:currentColor}
+.csa-portfolio a{transition:all .22s ease}
+.csa-portfolio .p-wrap{width:min(1200px,calc(100% - 48px));margin:auto}
 .csa-portfolio h1,.csa-portfolio h2,.csa-portfolio h3{font-family:'Manrope',sans-serif}
-.csa-portfolio .p-hero h1{font-size:clamp(42px,5.4vw,70px);line-height:1.04;letter-spacing:-3px;margin:22px 0 18px;font-weight:800;max-width:720px}
-.csa-portfolio .p-hero h1 em{font-style:normal;color:var(--p-gold)}
-.csa-portfolio .p-hero-copy{max-width:610px;color:#c4cedc;font-size:16px;line-height:1.85;margin:0}
-.csa-portfolio .p-hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:29px}
-.csa-portfolio .p-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 20px;border-radius:7px;text-decoration:none;font-size:13px;font-weight:800;background:var(--p-gold);color:#182132;border:1px solid var(--p-gold)}
-.csa-portfolio .p-btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px #0003}
-.csa-portfolio .p-btn-outline{background:transparent;color:#fff;border-color:#ffffff55}
-.csa-portfolio .p-hero-note{margin-top:22px;color:#96a4b8;font-size:11px;letter-spacing:.4px}
-.csa-portfolio .p-visual{position:relative;min-height:390px;display:grid;grid-template-columns:1fr 1fr;gap:13px;align-content:center}
-.csa-portfolio .p-visual:before{content:"";position:absolute;inset:13% 8%;background:#b49a5a55;filter:blur(55px);border-radius:50%}
-.csa-portfolio .p-tile{position:relative;overflow:hidden;min-height:174px;padding:19px;border:1px solid #ffffff28;border-radius:12px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 18px 40px #0003}
-.csa-portfolio .p-tile:nth-child(1){background:linear-gradient(145deg,#315f68,#1a2b3c)}
-.csa-portfolio .p-tile:nth-child(2){background:linear-gradient(145deg,#64548e,#292544);transform:translateY(20px)}
-.csa-portfolio .p-tile:nth-child(3){background:linear-gradient(145deg,#a06d4b,#49323a);transform:translateY(-15px)}
-.csa-portfolio .p-tile:nth-child(4){background:linear-gradient(145deg,#3b7467,#1b3c3b);transform:translateY(5px)}
-.csa-portfolio .p-tile small{color:#e1d6b8;font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase}
-.csa-portfolio .p-tile strong{font:800 21px/1.15 'Manrope',sans-serif;max-width:190px}
-.csa-portfolio .p-tile span{font-size:11px;color:#d3dce6}
-.csa-portfolio .p-proof{background:#fff;border-bottom:1px solid var(--p-line)}
-.csa-portfolio .p-proof-row{display:grid;grid-template-columns:repeat(4,1fr);padding:19px 0;gap:16px}
-.csa-portfolio .p-proof-item{display:flex;align-items:center;gap:11px;color:#45536a;font-size:12px;font-weight:700}
-.csa-portfolio .p-proof-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:9px;background:#f4f0e6;color:#8c7139;font-size:16px}
-.csa-portfolio .p-section{padding:78px 0}
-.csa-portfolio .p-section-soft{background:#f6f7fa}
-.csa-portfolio .p-heading{max-width:760px;margin:0 auto 36px;text-align:center}
-.csa-portfolio .p-heading .p-kicker{color:#94783d;justify-content:center}
-.csa-portfolio .p-heading h2{font-size:clamp(29px,3.6vw,44px);line-height:1.13;letter-spacing:-1.5px;margin:13px 0 12px}
-.csa-portfolio .p-heading p{margin:0;color:var(--p-muted);font-size:14px;line-height:1.85}
-.csa-portfolio .p-filter{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;margin:0 0 27px}
-.csa-portfolio .p-filter button{border:1px solid #dce2eb;background:#fff;color:#526075;border-radius:30px;padding:9px 15px;font:700 11px 'DM Sans',sans-serif;cursor:pointer}
-.csa-portfolio .p-filter button[aria-pressed="true"],.csa-portfolio .p-filter button:hover{background:var(--p-navy);border-color:var(--p-navy);color:#fff}
-.csa-portfolio .p-work-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px;align-items:start}
-.csa-portfolio .p-work-card{min-width:0;background:#fff;border:1px solid var(--p-line);border-radius:12px;overflow:hidden;box-shadow:0 8px 25px #17243b09}
-.csa-portfolio .p-work-card[hidden]{display:none}
-.csa-portfolio .p-embed{aspect-ratio:9/14;background:#101827;overflow:hidden;display:flex;justify-content:center}
-.csa-portfolio .p-embed iframe{display:block;width:100%;height:100%;border:0;background:#fff}
-.csa-portfolio .p-card-body{padding:17px}
-.csa-portfolio .p-label{font-size:9px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;color:#92753a}
-.csa-portfolio .p-card-body h3{font-size:16px;line-height:1.35;margin:8px 0}
-.csa-portfolio .p-card-body p{font-size:12px;line-height:1.75;color:var(--p-muted);margin:0 0 13px}
-.csa-portfolio .p-link{color:#69552d;text-decoration:none;font-size:11px;font-weight:900}
-.csa-portfolio .p-link:hover{text-decoration:underline}
-.csa-portfolio .p-empty{display:none;text-align:center;padding:20px;color:var(--p-muted);font-size:13px}
-.csa-portfolio .p-note{margin-top:20px;padding:15px 18px;border:1px solid var(--p-line);border-radius:9px;background:#fff;color:var(--p-muted);font-size:12px;line-height:1.75}
-.csa-portfolio .p-services{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
-.csa-portfolio .p-service{padding:23px;background:#fff;border:1px solid var(--p-line);border-radius:11px;min-height:170px}
-.csa-portfolio .p-service-icon{width:39px;height:39px;border-radius:9px;background:#f4f0e6;color:#8c7139;display:grid;place-items:center;font-size:17px}
-.csa-portfolio .p-service h3{font-size:16px;margin:15px 0 7px}
-.csa-portfolio .p-service p{font-size:12px;line-height:1.75;color:var(--p-muted);margin:0}
-.csa-portfolio .p-process{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.csa-portfolio .p-step{padding:23px;border:1px solid var(--p-line);border-radius:11px;background:#fff}
-.csa-portfolio .p-step-num{font:800 25px 'Manrope',sans-serif;color:#a68a4e}
-.csa-portfolio .p-step h3{font-size:16px;margin:10px 0 7px}
-.csa-portfolio .p-step p{font-size:12px;line-height:1.75;color:var(--p-muted);margin:0}
-.csa-portfolio .p-capability{display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center}
-.csa-portfolio .p-capability-panel{background:var(--p-navy);color:#fff;padding:31px;border-radius:12px}
-.csa-portfolio .p-capability-panel h3{font-size:22px;line-height:1.3;margin:0 0 12px}
-.csa-portfolio .p-capability-panel p{font-size:13px;line-height:1.8;color:#c5cedb;margin:0}
-.csa-portfolio .p-cap-list{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.csa-portfolio .p-cap-list span{padding:14px;border:1px solid var(--p-line);border-radius:8px;font-size:12px;font-weight:700;color:#42516a}
-.csa-portfolio .p-cta{padding:57px 0;background:linear-gradient(110deg,#111a2a,#27334d 62%,#5b4c35);color:#fff}
-.csa-portfolio .p-cta-row{display:flex;align-items:center;justify-content:space-between;gap:25px}
-.csa-portfolio .p-cta h2{font-size:clamp(27px,3.4vw,40px);line-height:1.15;margin:0 0 9px;letter-spacing:-1px}
-.csa-portfolio .p-cta p{margin:0;color:#c4cedc;font-size:13px;line-height:1.7}
-.csa-portfolio .p-cta .p-btn{white-space:nowrap}
-@media(max-width:1050px){.csa-portfolio .p-work-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.csa-portfolio .p-embed{max-height:580px}}
-@media(max-width:800px){.csa-portfolio .p-hero-grid{grid-template-columns:1fr;gap:35px}.csa-portfolio .p-visual{max-width:580px;width:100%;margin:auto}.csa-portfolio .p-services{grid-template-columns:repeat(2,1fr)}.csa-portfolio .p-capability{grid-template-columns:1fr}.csa-portfolio .p-process{grid-template-columns:1fr}}
-@media(max-width:560px){.csa-portfolio .p-wrap{width:calc(100% - 30px)}.csa-portfolio .p-hero{padding:63px 0 55px}.csa-portfolio .p-hero h1{letter-spacing:-1.8px}.csa-portfolio .p-visual{min-height:300px;gap:9px}.csa-portfolio .p-tile{min-height:137px;padding:13px}.csa-portfolio .p-tile strong{font-size:17px}.csa-portfolio .p-proof-row{grid-template-columns:1fr 1fr;gap:13px}.csa-portfolio .p-section{padding:57px 0}.csa-portfolio .p-work-grid,.csa-portfolio .p-services{grid-template-columns:1fr}.csa-portfolio .p-work-card{max-width:430px;width:100%;margin-inline:auto}.csa-portfolio .p-embed{max-height:610px}.csa-portfolio .p-cap-list{grid-template-columns:1fr 1fr}.csa-portfolio .p-cta-row{align-items:flex-start;flex-direction:column}.csa-portfolio .p-cta .p-btn{width:100%}}
-@media(prefers-reduced-motion:reduce){.csa-portfolio *{scroll-behavior:auto!important;transition:none!important}}
+.csa-portfolio .eyebrow{display:flex;align-items:center;gap:11px;color:#a98a50;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:800}
+.csa-portfolio .eyebrow:before{content:"";width:26px;height:1px;background:currentColor}
+.csa-portfolio .hero{position:relative;background:var(--navy);color:#fff;padding:90px 0 70px}
+.csa-portfolio .hero:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 82% 28%,#7c694b35,transparent 30%),radial-gradient(ellipse at 58% 100%,#5d659333,transparent 32%);pointer-events:none}
+.csa-portfolio .hero-grid{position:relative;display:grid;grid-template-columns:1.08fr .92fr;gap:60px;align-items:center}
+.csa-portfolio .hero h1{font-size:clamp(45px,6.3vw,78px);line-height:1.01;letter-spacing:-4px;margin:23px 0 22px;max-width:760px}
+.csa-portfolio .hero h1 span{color:var(--gold);font-style:italic;font-weight:500}
+.csa-portfolio .hero-copy{max-width:560px;color:#b9c3d0;font-size:15px;line-height:1.9;margin:0}
+.csa-portfolio .hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+.csa-portfolio .btn{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:14px 19px;border:1px solid var(--gold);background:var(--gold);color:#172033;text-decoration:none;font-size:11px;font-weight:900;letter-spacing:.3px;border-radius:3px}
+.csa-portfolio .btn:hover{transform:translateY(-3px);box-shadow:0 12px 25px #0003}
+.csa-portfolio .btn-ghost{background:transparent;border-color:#ffffff55;color:#fff}
+.csa-portfolio .hero-meta{margin-top:28px;color:#8d9bad;font-size:9px;letter-spacing:1.6px;font-weight:700}
+.csa-portfolio .hero-art{position:relative;min-height:430px;display:flex;align-items:center;justify-content:center}
+.csa-portfolio .art-frame{position:relative;width:min(100%,460px);height:390px;border:1px solid #ffffff2c;padding:15px;background:#ffffff08;transform:rotate(2deg)}
+.csa-portfolio .art-inner{height:100%;padding:28px;background:linear-gradient(145deg,#29364a,#151f30 65%,#594a34);display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.csa-portfolio .art-inner:after{content:"";position:absolute;width:270px;height:270px;border:1px solid #c8a96b55;border-radius:50%;right:-80px;top:50px;box-shadow:0 0 0 28px #c8a96b0b,0 0 0 58px #c8a96b08}
+.csa-portfolio .art-top,.csa-portfolio .art-bottom,.csa-portfolio .art-mark{position:relative;z-index:1}
+.csa-portfolio .art-top{display:flex;justify-content:space-between;color:#d7c59e;font-size:9px;letter-spacing:1.8px;font-weight:800}
+.csa-portfolio .art-mark{font:800 clamp(55px,8vw,100px)/.9 'Manrope',sans-serif;letter-spacing:-8px;color:#fff}
+.csa-portfolio .art-mark span{color:var(--gold)}
+.csa-portfolio .art-bottom{display:flex;justify-content:space-between;align-items:end;color:#c2cad5;font-size:10px;line-height:1.6}
+.csa-portfolio .art-index{position:absolute;right:-18px;bottom:25px;background:var(--gold);color:#172033;padding:17px 19px;font:800 10px 'Manrope',sans-serif;letter-spacing:1px;transform:rotate(-3deg)}
+.csa-portfolio .trust-strip{border-bottom:1px solid var(--line);background:#fff}
+.csa-portfolio .trust-grid{display:grid;grid-template-columns:repeat(4,1fr);padding:21px 0;gap:18px}
+.csa-portfolio .trust-item{display:flex;gap:12px;align-items:center}
+.csa-portfolio .trust-num{font:800 20px 'Manrope',sans-serif;color:#9b7d43}
+.csa-portfolio .trust-copy strong{display:block;font-size:11px;color:#253148}
+.csa-portfolio .trust-copy small{display:block;margin-top:3px;font-size:9px;color:#8791a0}
+.csa-portfolio .section{padding:86px 0}
+.csa-portfolio .section-paper{background:var(--paper)}
+.csa-portfolio .section-head{display:flex;justify-content:space-between;align-items:end;gap:30px;margin-bottom:35px}
+.csa-portfolio .section-head h2{font-size:clamp(32px,4vw,49px);line-height:1.08;letter-spacing:-2px;margin:13px 0 0}
+.csa-portfolio .section-head p{max-width:430px;color:var(--muted);font-size:12px;line-height:1.85;margin:0 0 3px}
+.csa-portfolio .filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px}
+.csa-portfolio .filters button{border:1px solid #dce1e8;background:transparent;color:#596579;padding:9px 14px;border-radius:2px;font:700 10px 'DM Sans',sans-serif;cursor:pointer}
+.csa-portfolio .filters button[aria-pressed=true],.csa-portfolio .filters button:hover{background:var(--navy);border-color:var(--navy);color:#fff}
+.csa-portfolio .projects{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.csa-portfolio .project{background:#fff;border:1px solid var(--line);display:grid;grid-template-columns:.8fr 1fr;min-width:0;box-shadow:0 10px 30px #18243a08}
+.csa-portfolio .project[hidden]{display:none}
+.csa-portfolio .project-media{background:#121c2d;min-height:330px;display:flex;justify-content:center;overflow:hidden}
+.csa-portfolio .project-media iframe{width:100%;height:100%;min-height:330px;border:0}
+.csa-portfolio .project-info{padding:23px 21px;display:flex;flex-direction:column;align-items:flex-start}
+.csa-portfolio .project-type{font-size:9px;letter-spacing:1.5px;text-transform:uppercase;font-weight:900;color:#a18145}
+.csa-portfolio .project h3{font-size:20px;line-height:1.25;letter-spacing:-.5px;margin:12px 0}
+.csa-portfolio .project p{font-size:11px;line-height:1.8;color:var(--muted);margin:0}
+.csa-portfolio .project-detail{border-top:1px solid var(--line);padding-top:13px;margin-top:auto;width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.csa-portfolio .project-detail small{font-size:9px;color:#8a93a1}
+.csa-portfolio .project-link{font-size:10px;font-weight:900;color:#775e30;text-decoration:none;white-space:nowrap}
+.csa-portfolio .project-link:hover{text-decoration:underline}
+.csa-portfolio .disclaimer{margin-top:20px;padding:13px 16px;border-left:2px solid var(--gold);background:#fff;color:#707b8d;font-size:10px;line-height:1.7}
+.csa-portfolio .services{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.csa-portfolio .service{padding:25px 24px;min-height:190px;background:#fff;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.csa-portfolio .service-no{font:700 10px 'Manrope',sans-serif;color:#a4864c;letter-spacing:1px}
+.csa-portfolio .service h3{font-size:17px;margin:19px 0 8px}
+.csa-portfolio .service p{font-size:11px;line-height:1.8;color:var(--muted);margin:0}
+.csa-portfolio .approach{display:grid;grid-template-columns:.9fr 1.1fr;gap:70px;align-items:start}
+.csa-portfolio .approach-intro h2{font-size:clamp(32px,4vw,47px);line-height:1.08;letter-spacing:-2px;margin:15px 0}
+.csa-portfolio .approach-intro p{font-size:12px;line-height:1.9;color:var(--muted);max-width:390px}
+.csa-portfolio .steps{border-top:1px solid var(--line)}
+.csa-portfolio .step{display:grid;grid-template-columns:48px 1fr;gap:16px;padding:19px 0;border-bottom:1px solid var(--line)}
+.csa-portfolio .step b{font:800 17px 'Manrope',sans-serif;color:#a4864c}
+.csa-portfolio .step h3{font-size:15px;margin:0 0 5px}
+.csa-portfolio .step p{font-size:11px;line-height:1.7;color:var(--muted);margin:0}
+.csa-portfolio .closing{background:var(--navy);color:#fff;padding:68px 0}
+.csa-portfolio .closing-inner{display:flex;align-items:center;justify-content:space-between;gap:30px}
+.csa-portfolio .closing h2{font-size:clamp(30px,4.2vw,50px);line-height:1.08;letter-spacing:-2px;max-width:660px;margin:13px 0}
+.csa-portfolio .closing p{font-size:12px;line-height:1.8;color:#b9c3d0;margin:0;max-width:560px}
+.csa-portfolio .empty{display:none;color:var(--muted);font-size:12px;padding:20px}
+@media(max-width:1000px){.csa-portfolio .hero-grid{gap:30px}.csa-portfolio .project{grid-template-columns:1fr}.csa-portfolio .project-media{min-height:360px}.csa-portfolio .project-media iframe{min-height:360px}.csa-portfolio .project-info{min-height:205px}}
+@media(max-width:760px){.csa-portfolio .hero-grid,.csa-portfolio .approach{grid-template-columns:1fr}.csa-portfolio .hero{padding:65px 0 45px}.csa-portfolio .hero-art{min-height:350px}.csa-portfolio .art-frame{height:320px}.csa-portfolio .section{padding:62px 0}.csa-portfolio .section-head{display:block}.csa-portfolio .section-head p{margin-top:15px}.csa-portfolio .projects{grid-template-columns:1fr}.csa-portfolio .services{grid-template-columns:1fr 1fr}.csa-portfolio .trust-grid{grid-template-columns:1fr 1fr}.csa-portfolio .closing-inner{align-items:flex-start;flex-direction:column}.csa-portfolio .approach{gap:25px}}
+@media(max-width:520px){.csa-portfolio .p-wrap{width:calc(100% - 30px)}.csa-portfolio .hero h1{font-size:46px;letter-spacing:-2.5px}.csa-portfolio .hero-art{min-height:290px}.csa-portfolio .art-frame{height:260px;padding:9px}.csa-portfolio .art-inner{padding:18px}.csa-portfolio .art-mark{font-size:68px}.csa-portfolio .art-index{right:-5px;bottom:8px}.csa-portfolio .services{grid-template-columns:1fr}.csa-portfolio .service{min-height:150px}.csa-portfolio .project-media,.csa-portfolio .project-media iframe{min-height:420px}.csa-portfolio .hero-actions .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){.csa-portfolio *{transition:none!important;scroll-behavior:auto!important}}
 </style>
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-FE2SEB8NPH"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-FE2SEB8NPH');</script>
@@ -124,40 +122,30 @@
 <div class="topbar"><div class="container"><span>Creator Support Amravati · Creative production &amp; digital growth</span><span><a href="tel:+919225515679">Call: 92255 15679</a> &nbsp; · &nbsp; <a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a></span></div></div>
 <header class="site-header"><div class="container header-inner"><a class="brand" href="/index.html"><img src="/assets/images/logo.png" alt="Creator Support Amravati logo" width="48" height="48"><span>Creator Support <span>Amravati</span></span></a><div class="header-quicklinks" aria-label="Quick links"><a href="/portfolio.html" aria-current="page">▣ Portfolio</a><a href="/case-studies.html">✦ Case Studies</a><a href="/events-projects.html">◷ Events</a></div><button class="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" onclick="const n=document.querySelector('.site-header .main-nav');const o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)">☰</button><nav class="main-nav" aria-label="Main navigation"><a href="/index.html">Home</a><a href="/about.html">About</a><a href="/services.html">Services</a><a href="/blog.html">Blog &amp; Guides</a><a href="/portfolio.html" aria-current="page">Portfolio</a><a href="/contact.html">Contact</a></nav></div></header>
 <main class="csa-portfolio">
-<section class="p-hero"><div class="p-wrap p-hero-grid">
- <div><span class="p-kicker">Selected work · Creative capabilities</span><h1>Ideas into impact.<br><em>Creativity into growth.</em></h1><p class="p-hero-copy">A closer look at the creative work, production capabilities and digital services of Creator Support Amravati. We help businesses, brands and creators communicate with clarity through thoughtful content and digital experiences.</p><div class="p-hero-actions"><a class="p-btn" href="#selected-work">Explore selected work <span aria-hidden="true">↘</span></a><a class="p-btn p-btn-outline" href="/contact.html">Discuss a project <span aria-hidden="true">↗</span></a></div><div class="p-hero-note">CREATIVE PRODUCTION &nbsp;·&nbsp; DIGITAL MARKETING &nbsp;·&nbsp; DESIGN &nbsp;·&nbsp; WEB</div></div>
- <div class="p-visual" aria-label="CSA creative service areas"><div class="p-tile"><small>01 / Production</small><strong>Stories made to be seen.</strong><span>Video · Photography · Events</span></div><div class="p-tile"><small>02 / Digital</small><strong>Build a stronger presence.</strong><span>Marketing · SEO · Campaigns</span></div><div class="p-tile"><small>03 / Design</small><strong>Make every detail count.</strong><span>Graphics · Visual identity</span></div><div class="p-tile"><small>04 / Technology</small><strong>Digital experiences that work.</strong><span>Websites · Online solutions</span></div></div>
+<section class="hero"><div class="p-wrap hero-grid">
+ <div><span class="eyebrow">Creator Support Amravati · Selected work</span><h1>Creative work.<br><span>Real-world impact.</span></h1><p class="hero-copy">We bring ideas to life through thoughtful video production, visual design and digital experiences. Explore selected projects and the creative capabilities behind Creator Support Amravati.</p><div class="hero-actions"><a class="btn" href="#selected-work">Explore our work <span>↘</span></a><a class="btn btn-ghost" href="/contact.html">Start a project <span>↗</span></a></div><div class="hero-meta">VIDEO · DESIGN · DIGITAL · WEB · CREATOR SUPPORT</div></div>
+ <div class="hero-art" aria-label="Creator Support Amravati creative studio identity"><div class="art-frame"><div class="art-inner"><div class="art-top"><span>CSA / CREATIVE STUDIO</span><span>EST. AMRAVATI</span></div><div class="art-mark">CSA<span>.</span></div><div class="art-bottom"><span>Ideas, crafted<br>with purpose.</span><span>CREATIVE<br>+ DIGITAL</span></div></div></div><div class="art-index">PORTFOLIO / 2027</div></div>
 </div></section>
-<section class="p-proof"><div class="p-wrap p-proof-row"><div class="p-proof-item"><span class="p-proof-icon">✦</span> Creative thinking</div><div class="p-proof-item"><span class="p-proof-icon">◉</span> Production support</div><div class="p-proof-item"><span class="p-proof-icon">↗</span> Digital growth</div><div class="p-proof-item"><span class="p-proof-icon">◇</span> Client-focused delivery</div></div></section>
-<section class="p-section" id="selected-work"><div class="p-wrap"><div class="p-heading"><span class="p-kicker">Selected published projects</span><h2>Work that tells a story.</h2><p>Explore a selection of published projects and client-facing content. Open the original Instagram post to view each project in its native format.</p></div>
- <div class="p-filter" role="group" aria-label="Filter portfolio projects"><button type="button" data-filter="all" aria-pressed="true">All projects</button><button type="button" data-filter="brand" aria-pressed="false">Brand content</button><button type="button" data-filter="feedback" aria-pressed="false">Client stories</button><button type="button" data-filter="creator" aria-pressed="false">Creator support</button></div>
- <div class="p-work-grid">
-  <article class="p-work-card" data-category="brand"><div class="p-embed"><iframe src="https://www.instagram.com/reel/Dfoy153z16U/embed/" title="Avni Enterprises brand-awareness video by Creator Support Amravati" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="p-card-body"><span class="p-label">Brand awareness</span><h3>Avni Enterprises</h3><p>A vertical promotional video for a computer and technology business, presenting its brand and customer offering.</p><a class="p-link" href="https://www.instagram.com/reel/Dfoy153z16U/" target="_blank" rel="noopener noreferrer">View original project ↗</a></div></article>
-  <article class="p-work-card" data-category="feedback"><div class="p-embed"><iframe src="https://www.instagram.com/reel/De8ZplfsZTF/embed/" title="Maths By Ankush Sir client feedback reel" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="p-card-body"><span class="p-label">Client feedback</span><h3>Maths By Ankush Sir</h3><p>A client feedback video sharing an experience connected with Creator Support Amravati.</p><a class="p-link" href="https://www.instagram.com/reel/De8ZplfsZTF/" target="_blank" rel="noopener noreferrer">View original project ↗</a></div></article>
-  <article class="p-work-card" data-category="creator"><div class="p-embed"><iframe src="https://www.instagram.com/reel/Ddy9uM7pNgX/embed/" title="YouTube monetization customer experience reel" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="p-card-body"><span class="p-label">Creator experience</span><h3>YouTube Channel · Customer Experience</h3><p>A customer experience video about a YouTube channel monetization journey. Approval and eligibility remain subject to YouTube policies.</p><a class="p-link" href="https://www.instagram.com/reel/Ddy9uM7pNgX/" target="_blank" rel="noopener noreferrer">View original project ↗</a></div></article>
-  <article class="p-work-card" data-category="feedback"><div class="p-embed"><iframe src="https://www.instagram.com/reel/DcbNCwBJvs3/embed/" title="Shivansh Collection customer review reel" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="p-card-body"><span class="p-label">Customer review</span><h3>Shivansh Collection</h3><p>A short customer-review themed video published for Shivansh Collection, Amravati.</p><a class="p-link" href="https://www.instagram.com/reel/DcbNCwBJvs3/" target="_blank" rel="noopener noreferrer">View original project ↗</a></div></article>
- </div><p class="p-empty" aria-live="polite">No projects match this filter.</p>
- <div class="p-note"><strong>Viewing note:</strong> Instagram controls the embedded player. If a reel does not load because of browser settings, network restrictions or Instagram availability, open the original project using its link. Only the published projects shown here are represented as completed work.</div>
+<section class="trust-strip"><div class="p-wrap trust-grid"><div class="trust-item"><span class="trust-num">01</span><span class="trust-copy"><strong>Creative production</strong><small>From concept to final cut</small></span></div><div class="trust-item"><span class="trust-num">02</span><span class="trust-copy"><strong>Brand communication</strong><small>Content with a clear message</small></span></div><div class="trust-item"><span class="trust-num">03</span><span class="trust-copy"><strong>Digital capabilities</strong><small>Marketing, web and social</small></span></div><div class="trust-item"><span class="trust-num">04</span><span class="trust-copy"><strong>Client-led delivery</strong><small>Scoped to project requirements</small></span></div></div></section>
+<section class="section" id="selected-work"><div class="p-wrap"><div class="section-head"><div><span class="eyebrow">Selected published projects</span><h2>Made with purpose.<br>Created for people.</h2></div><p>A selection of published client and creator-facing work. Each project below links to its original post so you can view the content in context.</p></div>
+<div class="filters" role="group" aria-label="Filter portfolio projects"><button type="button" data-filter="all" aria-pressed="true">All work</button><button type="button" data-filter="brand" aria-pressed="false">Brand content</button><button type="button" data-filter="client" aria-pressed="false">Client stories</button><button type="button" data-filter="creator" aria-pressed="false">Creator support</button></div>
+<div class="projects">
+<article class="project" data-category="brand"><div class="project-media"><iframe src="https://www.instagram.com/reel/Dfoy153z16U/embed/" title="Avni Enterprises brand awareness video" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="project-info"><span class="project-type">01 / Brand content</span><h3>Avni Enterprises</h3><p>A brand-awareness reel created to introduce a computer and technology business and communicate its offering through short-form video.</p><div class="project-detail"><small>Short-form video · Brand awareness</small><a class="project-link" href="https://www.instagram.com/reel/Dfoy153z16U/" target="_blank" rel="noopener noreferrer">View project ↗</a></div></div></article>
+<article class="project" data-category="client"><div class="project-media"><iframe src="https://www.instagram.com/reel/De8ZplfsZTF/embed/" title="Maths By Ankush Sir client feedback video" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="project-info"><span class="project-type">02 / Client story</span><h3>Maths By Ankush Sir</h3><p>A client feedback feature presenting a first-hand experience and helping prospective customers understand the service relationship.</p><div class="project-detail"><small>Client feedback · Social video</small><a class="project-link" href="https://www.instagram.com/reel/De8ZplfsZTF/" target="_blank" rel="noopener noreferrer">View project ↗</a></div></div></article>
+<article class="project" data-category="creator"><div class="project-media"><iframe src="https://www.instagram.com/reel/Ddy9uM7pNgX/embed/" title="YouTube monetization customer experience video" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="project-info"><span class="project-type">03 / Creator support</span><h3>YouTube Channel · Customer Experience</h3><p>A customer experience video related to a YouTube monetization journey. Eligibility and approval remain subject to YouTube policies.</p><div class="project-detail"><small>Creator support · Customer story</small><a class="project-link" href="https://www.instagram.com/reel/Ddy9uM7pNgX/" target="_blank" rel="noopener noreferrer">View project ↗</a></div></div></article>
+<article class="project" data-category="client"><div class="project-media"><iframe src="https://www.instagram.com/reel/DcbNCwBJvs3/embed/" title="Shivansh Collection customer review video" loading="lazy" allowtransparency="true" allow="encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="project-info"><span class="project-type">04 / Client story</span><h3>Shivansh Collection</h3><p>A customer-review themed short video created for a retail brand, bringing the customer voice into its social communication.</p><div class="project-detail"><small>Customer review · Short-form video</small><a class="project-link" href="https://www.instagram.com/reel/DcbNCwBJvs3/" target="_blank" rel="noopener noreferrer">View project ↗</a></div></div></article>
+</div><p class="empty" aria-live="polite">No projects match this category.</p><p class="disclaimer">Project previews are embedded from their original Instagram posts. Platform availability, playback and display are controlled by Instagram. Additional photography, long-form videos and design projects will be added as the portfolio archive is organised.</p>
 </div></section>
-<section class="p-section p-section-soft"><div class="p-wrap"><div class="p-heading"><span class="p-kicker">What we do</span><h2>Creative thinking. Connected services.</h2><p>CSA brings creative production and digital capabilities together to support business communication, brand visibility and creator workflows.</p></div>
- <div class="p-services">
-  <article class="p-service"><span class="p-service-icon">▶</span><h3>Video Production</h3><p>Promotional videos, brand-awareness content, reels, video editing and production support.</p></article>
-  <article class="p-service"><span class="p-service-icon">✧</span><h3>Graphic Design</h3><p>Social media creatives, campaign graphics, posters, banners and visual communication.</p></article>
-  <article class="p-service"><span class="p-service-icon">◎</span><h3>Photography &amp; Events</h3><p>Business and product photography, event coverage and visual content capture.</p></article>
-  <article class="p-service"><span class="p-service-icon">↗</span><h3>Digital Marketing</h3><p>Social media management, Meta Ads, Google Ads and campaign support.</p></article>
-  <article class="p-service"><span class="p-service-icon">⌘</span><h3>Website Development</h3><p>Business websites, responsive web experiences and website improvement support.</p></article>
-  <article class="p-service"><span class="p-service-icon">◉</span><h3>Creator &amp; Podcast Support</h3><p>YouTube support, podcast production, content workflows and creator consulting.</p></article>
- </div></div></section>
-<section class="p-section"><div class="p-wrap"><div class="p-heading"><span class="p-kicker">How we work</span><h2>A considered process from brief to delivery.</h2><p>Clear communication and agreed deliverables guide each assignment.</p></div><div class="p-process">
- <article class="p-step"><span class="p-step-num">01</span><h3>Understand</h3><p>Discuss the business objective, audience, key message, timeline and project requirements.</p></article>
- <article class="p-step"><span class="p-step-num">02</span><h3>Plan &amp; create</h3><p>Agree on the creative direction, production plan, deliverables and execution approach.</p></article>
- <article class="p-step"><span class="p-step-num">03</span><h3>Review &amp; deliver</h3><p>Review the work against the agreed brief and deliver final assets in the planned formats.</p></article>
- </div></div></section>
-<section class="p-section p-section-soft"><div class="p-wrap p-capability">
- <div><span class="p-kicker">Our capabilities</span><div class="p-heading" style="text-align:left;margin:14px 0 0"><h2>One creative partner for connected needs.</h2><p>From the first content idea to digital publishing, CSA can coordinate creative and digital services around a clearly defined brief.</p></div></div>
- <div class="p-capability-panel"><h3>Built around your project.</h3><p>Every project is scoped according to its goals, schedule, resources and approved deliverables. Explore our service areas or contact the team to discuss a requirement.</p><div class="p-cap-list" style="margin-top:20px"><span>Brand communication</span><span>Content production</span><span>Digital presence</span><span>Creator support</span><span>Campaign assets</span><span>Web solutions</span></div></div>
- </div></section>
-<section class="p-cta"><div class="p-wrap p-cta-row"><div><h2>Have an idea worth bringing to life?</h2><p>Tell us about your business, audience and project. Let’s discuss the right creative and digital approach.</p></div><a class="p-btn" href="/contact.html">Start a conversation ↗</a></div></section>
+<section class="section section-paper"><div class="p-wrap"><div class="section-head"><div><span class="eyebrow">Our capabilities</span><h2>One partner.<br>Connected creative services.</h2></div><p>We combine production, design and digital execution to help organisations communicate consistently across platforms and customer touchpoints.</p></div><div class="services">
+<article class="service"><span class="service-no">01 / PRODUCTION</span><h3>Video Production</h3><p>Brand films, promotional videos, reels, editing, product videos and production support.</p></article>
+<article class="service"><span class="service-no">02 / DESIGN</span><h3>Graphic Design</h3><p>Campaign creatives, social media graphics, posters, banners and visual communication.</p></article>
+<article class="service"><span class="service-no">03 / VISUALS</span><h3>Photography & Events</h3><p>Business and product photography, event coverage and on-location content capture.</p></article>
+<article class="service"><span class="service-no">04 / GROWTH</span><h3>Digital Marketing</h3><p>Social media management, Meta and Google advertising, campaign planning and SEO.</p></article>
+<article class="service"><span class="service-no">05 / TECHNOLOGY</span><h3>Website Development</h3><p>Responsive business websites, landing pages and ongoing website improvement.</p></article>
+<article class="service"><span class="service-no">06 / CREATORS</span><h3>YouTube & Podcast Support</h3><p>Channel support, podcast production, content workflows and creator consulting.</p></article>
+</div></div></section>
+<section class="section"><div class="p-wrap approach"><div class="approach-intro"><span class="eyebrow">Our approach</span><h2>Good work starts with a clear process.</h2><p>Every assignment is shaped around its objective, audience, timeline and agreed deliverables. We keep communication clear from the first discussion to final handover.</p></div><div class="steps"><article class="step"><b>01</b><div><h3>Understand the brief</h3><p>We discuss your goals, audience, message, requirements and project scope.</p></div></article><article class="step"><b>02</b><div><h3>Plan and create</h3><p>We align on the creative direction, production plan, deliverables and schedule.</p></div></article><article class="step"><b>03</b><div><h3>Review and deliver</h3><p>We review the work against the agreed brief and hand over approved final assets.</p></div></article></div></div></section>
+<section class="closing"><div class="p-wrap closing-inner"><div><span class="eyebrow">Have a project in mind?</span><h2>Let’s make something meaningful.</h2><p>Share your idea, business objective or upcoming requirement. Our team can help you plan the right creative and digital solution.</p></div><a class="btn" href="/contact.html">Discuss your project ↗</a></div></section>
 </main>
 <footer class="site-footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="index.html"><img src="assets/images/logo.png" alt="Creator Support Amravati" width="48" height="48"><span>Creator Support <span>Amravati</span></span></a><p>Creative production and digital growth solutions for businesses, creators and brands worldwide.</p><p>Vyanktesh Complex, Shop No. F-101, Mahendra Colony, Amravati, Maharashtra 444604, India</p></div><div><h3>Explore</h3><div class="footer-links"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Our Services</a><a href="portfolio.html">Portfolio</a><a href="blog.html">Blog &amp; Insights</a><a href="contact.html">Contact</a></div></div><div><h3>Policies</h3><div class="footer-links"><a href="privacy-policy.html">Privacy Policy</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-policy.html">Refund Policy</a><a href="disclaimer.html">Disclaimer</a><a href="copyright-policy.html">Copyright Policy</a></div></div><div><h3>Contact</h3><div class="footer-links"><a href="tel:+919225515679">+91 92255 15679</a><a href="mailto:amravati.csa@gmail.com">amravati.csa@gmail.com</a><span>Monday–Saturday · 10:00 AM–7:00 PM (IST)</span></div></div></div><div class="footer-bottom"><span>© 2027 Creator Support Amravati. All rights reserved.</span><span>Serving clients in India and worldwide.</span></div></div><nav class="footer-quick-links" aria-label="Important website links" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;padding:14px 12px;margin-top:16px;border-top:1px solid rgba(128,128,128,.25);font-size:14px;text-align:center"><a href="/about.html">About Us</a><span aria-hidden="true">|</span><a href="/contact.html">Contact Us</a><span aria-hidden="true">|</span><a href="/privacy-policy.html">Privacy Policy</a><span aria-hidden="true">|</span><a href="/terms.html">Terms &amp; Conditions</a><span aria-hidden="true">|</span><a href="/refund-policy.html">Refund Policy</a><span aria-hidden="true">|</span><a href="/disclaimer.html">Disclaimer</a><span aria-hidden="true">|</span><a href="/copyright-policy.html">Copyright Policy</a><span aria-hidden="true">|</span><a href="/editorial-policy.html">Editorial Policy</a></nav></footer>
 <script>
